@@ -134,7 +134,7 @@ function wake(){
     ac=new A();out=ac.createDynamicsCompressor();out.connect(ac.destination);
     echo=ac.createDelay(1);echo.delayTime.value=.27;const fb=ac.createGain();fb.gain.value=.35;
     echo.connect(fb).connect(echo);fb.connect(out);
-    ana=ac.createAnalyser();ana.fftSize=1024;ana.smoothingTimeConstant=.6;ana.connect(out);bins=new Uint8Array(ana.frequencyBinCount);
+    ana=ac.createAnalyser();ana.fftSize=1024;ana.smoothingTimeConstant=.3;ana.connect(out);bins=new Uint8Array(ana.frequencyBinCount);
   }
   if(ac.state!=='running')ac.resume().catch(()=>{});
 }
@@ -188,7 +188,8 @@ $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   play('pick',async()=>{const b=await f.arrayBuffer();return new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})},f.name)};
 
 // 曲を8つの高さに分けて強さを測り、低音が急に強くなった所を「鼓動」とみなす
-const bands=new Float32Array(8);
+const bands=new Float32Array(8),peak=new Float32Array(8).fill(.2);
+let lowWas=0,spin=0;
 let live=false,follow=null,beats=0,lastMus=0;
 let pulse=0,avg=0,lastBeat=0,drift=0,goal=0,sway=0,budget=2500;
 // 友人の曲の音。iPhoneは押さないと音を出せないので、ボタンで聞き始める
@@ -210,18 +211,21 @@ function burst(){for(let i=0;i<6&&kept.length;i++){const d=kept[Math.floor(Math.
 function listen(now,dt){
   ana.getByteFrequencyData(bins);const hz=ac.sampleRate/ana.fftSize;
   for(let i=0;i<8;i++){const a=Math.max(1,Math.floor(40*2**i/hz)),b=Math.max(a+1,Math.floor(80*2**i/hz));
-    let m=0;for(let j=a;j<b&&j<bins.length;j++)m+=bins[j];bands[i]+=((m/(b-a)/255)-bands[i])*.45}
+    let m=0;for(let j=a;j<b&&j<bins.length;j++)m+=bins[j];
+    // 曲ごとの音量差をならす。小さな音の曲でも大きく動く
+    const v=m/(b-a)/255;peak[i]=Math.max(v,peak[i]*(1-dt*.06),.12);
+    const w=(v/peak[i])**1.8;bands[i]+=(w-bands[i])*(w>bands[i]?.8:.22)}
   const low=(bins[1]+bins[2]+bins[3])/765;
-  if(low>avg*1.12&&low>.25&&now-lastBeat>400){lastBeat=now;pulse=1;beats++;goal+=calm?15:80;   // 鼓動ごとに色を大きく進める。点滅しすぎない間隔にしている
+  if(low-lowWas>.035&&low>avg*1.03&&low>.1&&now-lastBeat>350){lastBeat=now;pulse=1;beats++;goal+=calm?15:80;   // 鼓動ごとに色を大きく進める。点滅しすぎない間隔にしている
     burst()}
-  avg+=(low-avg)*.08;
-  goal+=dt*(calm?8:20+(bands[3]+bands[4]+bands[5])/3*110);
-  if(now-lastMus>66){lastMus=now;send()}
+  lowWas+=(low-lowWas)*.5;avg+=(low-avg)*.06;
+  goal+=dt*(calm?8:20+(bands[3]+bands[4]+bands[5])/3*90);
+  if(now-lastMus>45){lastMus=now;send()}
   ease(dt);
 }
 function ease(dt){
   const mid=(bands[3]+bands[4]+bands[5])/3;pulse*=Math.exp(-dt*5);
-  drift+=(goal-drift)*(1-Math.exp(-dt*9));sway+=((calm?0:mid*20)-sway)*.15;
+  drift+=(goal-drift)*(1-Math.exp(-dt*9));spin+=calm?dt*.1:dt*(.4+mid*2.2+pulse*5);sway+=((calm?0:mid*34+pulse*22)-sway)*.3;
   budget=Math.max(700,Math.min(3500,budget+(dt>.024?-60:15)));   // 重い端末では粒を減らす
 }
 // 友人が曲を流している時は、届いた鼓動と色に自分の画面をそろえる（曲そのものは送らない）
@@ -234,13 +238,13 @@ function hear(peer,m){
 }
 function copy(now,dt){
   if(now-follow.at>4000){hear(follow.peer,null);return false}
-  const{m}=follow;for(let i=0;i<8;i++)bands[i]+=(m.b[i]/100-bands[i])*.45;
+  const{m}=follow;for(let i=0;i<8;i++)bands[i]+=(m.b[i]/100-bands[i])*.6;
   if(m.n!==beats){beats=m.n;pulse=1;burst()}
   goal=m.g;ease(dt);return true;
 }
 // 音楽に合わせて、太さ・位置・色を変えて1粒描く
 function dance(d,q,T,a){
-  const b=bands[Math.floor(d.p/45)%8],z=d.size*(.45+.55*q)*(calm?1:.55+b*.75+pulse*.4);
+  const b=bands[Math.floor(d.p/45)%8],z=d.size*(.45+.55*q)*(calm?1:.4+b*1.15+pulse*.75);
   const x=d.x+Math.sin(d.p*.035+T*3)*sway,y=d.y+Math.cos(d.p*.028+T*2.3)*sway;
   g.globalAlpha=Math.min(1,a*q);g.drawImage(sprite(hue(d.p+drift,d.col)),x-z/2,y-z/2,z,z);
 }
@@ -332,12 +336,50 @@ function adjust(e){
   if(o)lamp.r+=(Math.hypot(q[0]-o[0],q[1]-o[1])-Math.hypot(p[0]-o[0],p[1]-o[1]))/2;
   grip.set(e.pointerId,q);fit();
 }
+// 「にじ」の模様。丸の中の場所(u,v: -1〜1)ごとに色相を返す
+const PATTERNS=[
+  (u,v,d,a,t,b)=>a*57.3+d*(200+b[0]*220)+t*60,                                              // 渦
+  (u,v,d,a,t,b)=>d*(420+b[1]*200)-t*110+Math.sin(a*3+t)*40*b[4],                            // 波紋
+  (u,v,d,a,t,b)=>(Math.sin(u*3.2+t)+Math.sin(v*3.7-t*1.3)+Math.sin((u+v)*2.6+t*.7))*(95+b[2]*90)+t*30, // まざる絵の具
+  (u,v,d,a,t,b)=>Math.sin(a*6+t*1.2)*(70+b[3]*90)+d*240-t*50,                               // 花びら
+  (u,v,d,a,t,b)=>u*230+Math.sin(v*4+t*2)*(60+b[0]*130)+t*70,                                // ゆれる帯
+  (u,v,d,a,t,b)=>Math.sin(d*7-t*2.4+a*2)*(80+b[5]*90)+a*57.3                                // 銀河
+];
+const N=88,tile=document.createElement('canvas'),tx=tile.getContext('2d');tile.width=tile.height=N;
+const pix=tx.createImageData(N,N);
+const RGB=Array.from({length:360},(_,h)=>[0,8,4].map(n=>{const k=(n+h/30)%12,l=.6+.09*Math.max(0,Math.cos((h-250)*Math.PI/180));
+  return 255*(l-Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))}));
+function rainbow(now){
+  // 曲の間は8拍ごと、曲がない時は8秒ごとに次の模様へ混ざりながら移る
+  const step=live?beats/8:Date.now()/8000,i=Math.floor(step),mix=live?Math.min(1,(now-lastTurn)/900):Math.min(1,(step-i)*8);
+  if(live&&i!==turn){turn=i;lastTurn=now}
+  const n=PATTERNS.length,A=PATTERNS[(i+n-1)%n],B=PATTERNS[i%n],t=live?spin:now/1000*(calm?.15:.55),add=live?drift:0;
+  const zoom=calm?1:1-pulse*.38,cs=Math.cos(t*.35),sn=Math.sin(t*.35),still=bandsStill;
+  const b=live&&!calm?bands:still,shake=live&&!calm?.12+bands[4]*.3:0,m=mix*mix*(3-2*mix),q=pix.data;
+  let o=0;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const x0=(x/N*2-1)*zoom,y0=(y/N*2-1)*zoom;
+    let u=x0*cs-y0*sn,v=x0*sn+y0*cs;
+    u+=Math.sin(v*5+t*3)*shake;v+=Math.cos(u*5-t*2.6)*shake;   // 音でぐにゃっと曲げる
+    const d=Math.hypot(u,v),a=Math.atan2(v,u);
+    const p=RGB[((A(u,v,d,a,t,b)+add)%360+360)%360|0],w=RGB[((B(u,v,d,a,t,b)+add)%360+360)%360|0];
+    const white=(live?pulse*.45*Math.max(0,1-d*1.1):.12*Math.max(0,1-d))*255;
+    for(let c=0;c<3;c++)q[o+c]=p[c]+(w[c]-p[c])*m+white;
+    q[o+3]=255;o+=4}
+  tx.putImageData(pix,0,0);
+}
+const bandsStill=new Float32Array(8).fill(.3);
+let turn=-1,lastTurn=0;
 function glow(now){
   const T=now/1000,{x,y,r}=lamp,col=!track&&follow?follow.m.c:set.color,flow=live?drift:T*(calm?3:14);
   // ろうそくのような、ゆっくりした不規則なゆらぎ
   const sway=calm?0:Math.sin(T*2.1)*.5+Math.sin(T*3.7+1)*.3+Math.sin(T*5.3+2)*.2;
   const power=live?.9+pulse*.1:.95+sway*.05;
   g.globalCompositeOperation='source-over';g.save();g.beginPath();g.arc(x,y,r,0,7);g.clip();
+  if(col===0){
+    rainbow(now);g.globalAlpha=1;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+    // 全面の時は、画面に見える範囲いっぱいに模様を出す
+    const w=Math.min(r,Math.max(W,H)/2+4);g.drawImage(tile,x-w,y-w,w*2,w*2);g.restore();ring(x,y,r);return}
   g.globalAlpha=Math.min(1,power);
   // 「ほのお」は、あんどんでは赤くならず電球のような橙色にする
   const tint=t=>col===1&&!live?26+(hue(t,1)+15)*.3:hue(t,col);
@@ -347,9 +389,11 @@ function glow(now){
   const m=live?6:0;f.addColorStop(0,lit(h+12,90-m*2));f.addColorStop(.6,lit(h+6,76-m));f.addColorStop(1,lit(h,64));
   g.fillStyle=f;g.fillRect(x-r,y-r,r*2,r*2);
   g.globalCompositeOperation='lighter';
-  for(let i=0;i<4;i++){const a=(calm?0:T*(.35+i*.12))+i*1.57,z=r*(3.4+(live?bands[i*2]*1.2:sway*.25));
-    g.globalAlpha=.35;g.drawImage(sprite(tint(flow+i*70)),x+Math.cos(a)*r*.5-z/2,y+Math.sin(a)*r*.5-z/2,z,z)}
-  g.restore();
+  for(let i=0;i<4;i++){const a=(calm?0:(live?spin*(.5+i*.2):T*(.35+i*.12)))+i*1.57,z=r*(3.4+(live?bands[i*2]*2.6+pulse*1.2:sway*.25));
+    const far=r*(live&&!calm?.3+bands[i*2]*.35+pulse*.25:.5);g.globalAlpha=.35;g.drawImage(sprite(tint(flow+i*70)),x+Math.cos(a)*far-z/2,y+Math.sin(a)*far-z/2,z,z)}
+  g.restore();ring(x,y,r);
+}
+function ring(x,y,r){
   if(!lamp.locked){g.globalCompositeOperation='source-over';g.globalAlpha=1;g.strokeStyle='#f5f1fa';g.lineWidth=2;g.setLineDash([6,8]);g.beginPath();g.arc(x,y,r+5,0,7);g.stroke();g.setLineDash([])}
 }
 $('lamp').onclick=open;$('quit').onclick=quit;$('lock').onclick=()=>lock(true);
