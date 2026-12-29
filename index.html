@@ -81,7 +81,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=10;
+const VERSION=11;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -355,22 +355,44 @@ function message(t,me){
   if(!me&&($('chat').hidden||lamp||document.body.classList.contains('wide'))){pop(t);if(me===false)$('talk').textContent='会話 ●'}
 }
 function talk(open){$('chat').hidden=!open;$('talk').setAttribute('aria-expanded',open);if(open){$('talk').textContent='会話';$('hint').classList.add('off');$('log').scrollTop=1e6;$('pop').classList.add('off')}else $('msg').blur()}
+// iPhoneは、押した瞬間に一度鳴らした部品でないと後から音を出せないことがある。通話ボタンを押した時に用意しておく
+const HUSH='data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+const pool=[],waiting=new Map(),heardOk=new Set();
+function ready(){while(pool.length<4){const a=new Audio(HUSH);a.setAttribute('playsinline','');pool.push(a);a.play().catch(()=>{})}}
+function release(id){const a=speakers.get(id);if(!a)return;speakers.delete(id);a.pause();a.srcObject=null;pool.push(a)}
+function sound(a){if(a.paused)a.play().catch(()=>{})}
 // 友人の声は、自分も通話に入っている時だけ鳴らす
 function voiceUpdate(){
-  for(const[id,a]of speakers)if(!mic||!callers.has(id)||voices.get(id)!==a.srcObject){a.pause();a.srcObject=null;speakers.delete(id)}
-  if(mic)for(const[id,s]of voices)if(callers.has(id)&&!speakers.has(id)){const a=new Audio();a.setAttribute('playsinline','');a.srcObject=s;speakers.set(id,a);a.play().catch(()=>{})}
+  for(const[id,a]of[...speakers])if(!mic||!callers.has(id)||voices.get(id)!==a.srcObject)release(id);
+  if(mic)for(const[id,s]of voices)if(callers.has(id)&&!speakers.has(id)){const a=pool.pop()||new Audio();a.removeAttribute('src');a.srcObject=s;speakers.set(id,a);sound(a)}
+  if(!mic){waiting.clear();heardOk.clear()}
   $('call').textContent=mic?'通話を終わる':callers.size?'通話に参加する':'通話をはじめる';$('mute').hidden=!mic;
 }
+// 声が本当に届いているかを見張り、だめなら鳴らし直す・送り直してもらう
+function voiceCheck(){
+  if(!mic)return;
+  const now=Date.now();
+  for(const id of callers){
+    const t=voices.get(id)?.getAudioTracks()[0],a=speakers.get(id),flows=t&&t.readyState==='live'&&!t.muted;
+    if(flows&&a&&!a.paused){waiting.delete(id);if(!heardOk.has(id)){heardOk.add(id);message('友人の声がつながりました',null)}continue}
+    if(a&&flows){sound(a);if(!waiting.has(id))waiting.set(id,now);else if(now-waiting.get(id)>3000){waiting.set(id,now);message('声が出ないときは、画面を1回押してください',null)}continue}
+    if(!waiting.has(id))waiting.set(id,now);
+    else if(now-waiting.get(id)>4000){waiting.set(id,now);heardOk.delete(id);room?.ask?.(id,'voice')}
+  }
+}
+setInterval(voiceCheck,1000);
+for(const n of['pointerup','touchend','click'])addEventListener(n,()=>{if(mic)for(const a of speakers.values())sound(a)},true);
 function calling(id,on){
   if(on===callers.has(id))return;
   if(on){callers.add(id);message(mic?'友人が通話に入りました':'友人が通話しています。「会話」から参加できます',null)}
-  else{callers.delete(id);voices.delete(id);if(mic)message('友人が通話から抜けました',null)}
+  else{callers.delete(id);voices.delete(id);waiting.delete(id);heardOk.delete(id);if(mic)message('友人が通話から抜けました',null)}
   voiceUpdate();
 }
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 function hangup(){if(!mic)return;room?.speak?.(null);for(const t of mic.getTracks())t.stop();mic=null;session('playback');send();voiceUpdate()}
 $('call').onclick=async()=>{
   if(mic){hangup();return}if(micAsk)return;micAsk=true;
+  ready();
   try{session('play-and-record');
     mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     mic.getTracks()[0].onended=hangup;$('mute').textContent='マイクを切る';$('mute').setAttribute('aria-pressed',false);
