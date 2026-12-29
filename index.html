@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>光のらくがき</title>
-<meta name="claude:search" content="A full-screen touch drawing toy in Japanese. Drag one or more fingers across a black screen and each stroke glows in shifting colors with small sparks, then fades or stays. People who have the page open together draw on the same screen live. Has four color sets, three fade speeds and a clear button. Strokes play random chimes, and kept strokes pulse, sway and change color to a built-in tune or the viewer's own audio file. A lantern mode shows an oil lantern with a flickering flame, or one adjustable circle of light to stand a paper cup or bottle on. Also known as light painting, glow doodle or neon trails.">
+<meta name="claude:search" content="A full-screen touch drawing toy in Japanese. Drag one or more fingers across a black screen and each stroke glows in shifting colors with small sparks, then fades or stays. People who have the page open together draw on the same screen live. Has four color sets, three fade speeds and a clear button. Strokes play random chimes, and kept strokes pulse, sway and change color to a built-in tune or the viewer's own audio file. A cup and bottle mode lights one adjustable circle, optionally with a realistic candle flame inside, to stand a paper cup or bottle on. Also known as light painting, glow doodle or neon trails.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@ p{margin:0;font-size:16px}
 .off{opacity:0}
 #top{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;width:min(420px,calc(100% - 32px));margin:auto;pointer-events:none;transition:opacity .25s}
 #top div{display:flex;gap:6px}
-#top button{pointer-events:auto;background:#1b1820}
+#top button{flex:auto;pointer-events:auto;background:#1b1820}
 #who{margin:6px 0 0;text-align:center;font-size:14px;color:#cfc6da}
 #top.busy{opacity:.12}#top.busy button{pointer-events:none}
 #show{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:16px;background:#1b1820;padding:0 14px;opacity:.4;display:none}
@@ -61,7 +61,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </style></head><body>
 <canvas id="c" aria-label="指でなぞると光る画面"></canvas>
 <header id="hint"><h1>光のらくがき</h1><p>指でなぞってみて。何本でもOK</p></header>
-<div id="top"><div><button id="invite" hidden>招待</button><button id="talk" hidden aria-expanded="false">会話</button><button id="lamp">ランタン</button><button id="hide">全画面</button></div>
+<div id="top"><div><button id="invite" hidden>招待</button><button id="talk" hidden aria-expanded="false">会話</button><button id="lamp">コップ&amp;ボトル</button><button id="hide">全画面</button></div>
 <p id="who" role="status">つないでいます…</p></div>
 <button id="show">もどる</button>
 <section id="chat" aria-label="会話" hidden>
@@ -76,12 +76,12 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <button id="listen" hidden>友人の曲を聞く</button>
 <div role="group" aria-label="音"><button id="snd" aria-pressed="true">なぞる音</button><button id="tune" aria-pressed="false">内蔵の曲</button><button id="pick" aria-pressed="false">曲を選ぶ</button><input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></div>
 <div role="group" aria-label="色" id="colors"></div>
-<div id="lampbar"><button id="pic">ランタン</button><button id="cup">コップ</button><button id="pet">ボトル</button><button id="full">全面</button><button id="lock">固定</button><button id="quit">もどる</button></div>
+<div id="lampbar"><button id="cup">コップ</button><button id="pet">ボトル</button><button id="full">全面</button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="quit">もどる</button></div>
 <div id="fadebar"><span role="group" aria-label="消え方" id="fades" style="display:flex;flex:1;gap:4px"></span><button id="clear">全部消す</button></div>
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=9;
+const VERSION=10;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -396,22 +396,18 @@ function wide(on){
 $('hide').onclick=()=>wide(true);$('show').onclick=()=>wide(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('wide')});
 
-// ---- ランタン: 紙コップやペットボトルの底に合わせて丸く光らせる ----
+// ---- コップ&ボトル: 紙コップやペットボトルの底に合わせて丸く光らせる ----
 let lamp=null,press=0,tipTimer=0,awake=null;
 const grip=new Map();
 const MM=6.05;   // iPhoneの画面で1mmがおよそ何pxか
 function tip(t,ms){clearTimeout(tipTimer);$('tip').textContent=t;$('tip').classList.remove('off');if(ms)tipTimer=setTimeout(()=>$('tip').classList.add('off'),ms)}
 function fit(){lamp.r=Math.min(Math.max(lamp.r,40),Math.hypot(W,H)/2+4);lamp.x=Math.min(Math.max(lamp.x,0),W);lamp.y=Math.min(Math.max(lamp.y,0),H)}
-// ランタンの絵を、使える高さに合わせて中央に置く
-function picture(big){
-  const top=big?24:64,h=H-top-(big?24:200);lamp.look='lantern';
-  lamp.r=Math.min(h/4.15,W*(big?.36:.3));lamp.x=W/2;lamp.y=top+(h-lamp.r*4.05)/2+lamp.r*2.35;lamp.moved=false}
-function size(mm){lamp.look='disc';lamp.r=Math.min(mm*MM,W-8)/2;lamp.x=W/2;lamp.y=Math.max(lamp.r+56,(H-190)/2+20);fit()}
-function open(){start();lamp={x:0,y:0,r:0,locked:false};picture();choose('color',1);document.body.classList.add('lamp');tip('指で動かす・2本指で大きさを変える')}
+function size(mm){lamp.r=Math.min(mm*MM,W-8)/2;lamp.x=W/2;lamp.y=Math.max(lamp.r+56,(H-190)/2+20);fit()}
+function open(){start();lamp={x:0,y:0,r:0,locked:false};size(50);choose('color',1);document.body.classList.add('lamp');tip('指で動かす・2本指で大きさを変える')}
 function quit(){lock(false);lamp=null;grip.clear();document.body.classList.remove('lamp');$('tip').classList.add('off');$('lamp').focus({preventScroll:true})}
 async function lock(on){
-  lamp.locked=on;if(lamp.look==='lantern'&&!lamp.moved)picture(on);document.body.classList.toggle('locked',on);
-  tip(on?lamp.look==='lantern'?'長押しでもどる':'ここに置く・長押しでもどる':'指で動かす・2本指で大きさを変える',on?5000:0);
+  lamp.locked=on;document.body.classList.toggle('locked',on);
+  tip(on?'ここに置く・長押しでもどる':'指で動かす・2本指で大きさを変える',on?5000:0);
   // 使える端末では、点灯中に画面が消えないようにする
   try{if(on){const w=await navigator.wakeLock.request('screen');if(lamp?.locked)awake=w;else w.release()}else{awake?.release();awake=null}}catch{}
 }
@@ -421,7 +417,7 @@ function hold(e){
   grip.set(e.pointerId,[e.clientX,e.clientY]);
 }
 function adjust(e){
-  const p=grip.get(e.pointerId);if(!p||lamp.locked)return;lamp.moved=true;
+  const p=grip.get(e.pointerId);if(!p||lamp.locked)return;
   const q=[e.clientX,e.clientY],o=[...grip].find(([i])=>i!==e.pointerId)?.[1],k=grip.size;
   lamp.x+=(q[0]-p[0])/k;lamp.y+=(q[1]-p[1])/k;
   if(o)lamp.r+=(Math.hypot(q[0]-o[0],q[1]-o[1])-Math.hypot(p[0]-o[0],p[1]-o[1]))/2;
@@ -461,7 +457,7 @@ function rainbow(now){
 }
 const bandsStill=new Float32Array(8).fill(.3);
 let turn=-1,lastTurn=0;
-// ランタンの絵。ガラスの幅の半分を1とした座標で描く
+// ロウソクの炎
 let flameH=1;
 // なめらかな乱れ。炎のゆらぎに使う
 const grain=Float32Array.from({length:1024},()=>Math.random());
@@ -477,15 +473,15 @@ function burn(T,tall,lean,rough,h){
     const up=(FH-4-y)/(FH-4),k=up/tall;
     // 上へ行くほど大きくゆれる。乱れは下から上へ流れていく
     const shift=lean*k*k+(noise(3.7,up*2.6-T*1.9)-.5)*rough*1.1*k**1.5+(noise(9.2,up*6-T*3.6)-.5)*rough*.4*k**1.6;
-    const wide=k>0&&k<1?.5*(k+.035)**.5*(1-k)**.78/.44:0;
+    const wide=k>0&&k<1?.5*k**.55*(1-k)**.78/.44:0;
     for(let x=0;x<FW;x++){
       const o=(y*FW+x)*4,px=(x+.5)/FW*2-1-shift;q[o+3]=0;if(wide<=0)continue;
       const lick=1+(noise(px*3+20,up*5-T*3.1)-.5)*rough*1.5*k,d=Math.abs(px)/(wide*lick);
       if(d>=1)continue;
-      const soft=1-d*d,edge=Math.min(1,soft*(1.9-k*.7)),tip=Math.min(1,(1-k)*4.5);
+      const soft=1-d*d,edge=Math.min(1,soft*(1.9-k*.7)),tip=Math.min(1,(1-k)*4.5)*Math.min(1,k*9);
       let heat=Math.min(1,soft**.8*(1.12-k*.38));
-      const dark=Math.max(0,1-k/.24)*Math.max(0,1-d*1.15);      // 芯のまわりの暗い部分
-      heat*=1-dark*.55;
+      const dark=Math.max(0,1-k/.24)*Math.max(0,1-d*1.15);      // 根元の少し暗い部分
+      heat*=1-dark*.3;
       const z=heat*3.999,i=z|0,m=z-i,A=stops[i],B=stops[i+1],blue=Math.max(0,1-k/.15)*Math.min(1,.35+d);
       for(let c=0;c<3;c++)q[o+c]=(A[c]+(B[c]-A[c])*m)*(1-blue*.8)+[50,95,255][c]*blue*.8;
       q[o+3]=255*edge*edge*(3-2*edge)*tip*(1-dark*.4)*(1-blue*.45);
@@ -493,92 +489,38 @@ function burn(T,tall,lean,rough,h){
   }
   fx.putImageData(fp,0,0);
 }
-function lantern(now){
-  const T=now/1000,{x,y,r}=lamp,col=!track&&follow?follow.m.c:set.color,flow=live?drift:T*(calm?3:14);
-  const tint=t=>col===1&&!live?28+(hue(t,1)+15)*.25:hue(t,col),h=tint(flow),h2=tint(flow+70);
-  const flick=calm?0:(noise(T*2.6,1.5)-.5)*1.4+(noise(T*7,7.5)-.5)*.6;
-  const beat=live&&!calm?pulse:0,power=live&&!calm?Math.min(1,.62+bands[0]*.2+pulse*.3):.8+flick*.07;
-  g.save();g.globalCompositeOperation='source-over';g.globalAlpha=1;
-  // まわりに広がる光
-  const R=Math.max(W,H)*(.62+beat*.14),halo=g.createRadialGradient(x,y,r*.4,x,y,R);
-  halo.addColorStop(0,`hsla(${h},100%,62%,${.75*power})`);halo.addColorStop(.35,`hsla(${h2},95%,42%,${.38*power})`);halo.addColorStop(1,`hsla(${h2},90%,20%,0)`);
-  g.fillStyle=halo;g.fillRect(0,0,W,H);
-  g.translate(x,y);g.scale(r,r);g.lineCap='round';g.lineJoin='round';
-  const shape=(fill,f)=>{g.beginPath();f();g.closePath();g.fillStyle=fill;g.fill()};
-  const oval=(cx,cy,a,b)=>g.ellipse(cx,cy,a,b,0,0,7);
-  // 金属: 内側からの光で縁が色づく
-  const metal=w=>{const m=g.createLinearGradient(-w,0,w,0);
-    m.addColorStop(0,`hsl(${h},45%,30%)`);m.addColorStop(.18,'#1d1712');m.addColorStop(.42,'#6b5740');m.addColorStop(.52,'#a68a64');m.addColorStop(.66,'#4a3a2a');m.addColorStop(.86,'#17120e');m.addColorStop(1,`hsl(${h},45%,30%)`);return m};
-  // 足もとの光と影
-  g.globalAlpha=.55*power;shape(`hsl(${h},90%,45%)`,()=>oval(0,1.62,1.9,.2));g.globalAlpha=1;shape('#0a0705',()=>oval(0,1.62,1.1,.11));
-  // 持ち手
-  g.strokeStyle='#2b221a';g.lineWidth=.1;g.beginPath();g.moveTo(-1.02,-1.02);g.bezierCurveTo(-1.35,-2.75,1.35,-2.75,1.02,-1.02);g.stroke();
-  g.strokeStyle=`hsl(${h},55%,48%)`;g.lineWidth=.03;g.beginPath();g.moveTo(-.98,-1.04);g.bezierCurveTo(-1.29,-2.68,1.29,-2.68,.98,-1.04);g.stroke();
-  // ガラス
-  const glass=()=>{g.beginPath();g.moveTo(-.62,-.98);g.bezierCurveTo(-1.18,-.62,-1.18,.62,-.68,.98);g.lineTo(.68,.98);g.bezierCurveTo(1.18,.62,1.18,-.62,.62,-.98);g.closePath()};
-  g.save();glass();g.clip();
-  if(col===0){rainbow(now);g.imageSmoothingEnabled=true;g.drawImage(tile,-1.1,-1.1,2.2,2.2)}
-  else{const f=g.createRadialGradient(0,.15,0,0,.15,1.25);f.addColorStop(0,`hsl(${h+8},100%,${50+power*14}%)`);f.addColorStop(.45,`hsl(${h+2},96%,${34+power*12}%)`);f.addColorStop(.8,`hsl(${h-4},90%,${17+power*8}%)`);f.addColorStop(1,`hsl(${h-8},80%,${9+power*5}%)`);g.fillStyle=f;g.fillRect(-1.2,-1.1,2.4,2.2)}
-  // 炎
-  const goalH=live&&!calm?.72+bands[1]*.4+bands[0]*.25+pulse*.35:.98+flick*.1;flameH+=(goalH-flameH)*.4;
-  const lean=calm?0:(live?Math.sin(spin*2.1)*(.05+bands[4]*.25):(noise(T*.8,30.5)-.5)*.5),tall=Math.max(.35,Math.min(.97,flameH*.62));
-  const heat=col===0||col===1?27:h;
-  burn(calm?1:live?T+spin*.6:T*.7,tall,lean,calm?0:.55+(live?bands[2]*.5+beat*.5:0),heat);
-  // 芯と口金
-  shape(metal(.3),()=>g.roundRect(-.3,.68,.6,.32,.06));shape('#1a100a',()=>g.rect(-.09,.52,.18,.18));
-  // 炎のまわりのまぶしさ
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.globalCompositeOperation='lighter';
-  const bloom=(cy,rad,a,l)=>{const m=g.createRadialGradient(0,cy,0,0,cy,rad);m.addColorStop(0,`hsla(${heat+12},100%,${l}%,${a})`);m.addColorStop(.35,`hsla(${heat+4},100%,${l*.75}%,${a*.4})`);m.addColorStop(1,`hsla(${heat},100%,40%,0)`);g.fillStyle=m;g.fillRect(-1.3,-1.2,2.6,2.4)};
-  bloom(.1,1.15,(.55+beat*.25)*power,66);
-  // ガラスに映ったかすかな炎
-  g.globalAlpha=.16;g.drawImage(fire,-.98,-.42,.4,.95);g.drawImage(fire,.6,-.35,.36,.85);g.globalAlpha=1;
-  g.globalCompositeOperation='source-over';g.drawImage(fire,-.56,-1.02,1.12,1.64);
-  g.globalCompositeOperation='lighter';bloom(.18,.5,.38*power,70);g.globalCompositeOperation='source-over';
-  // 赤く燃える芯の先
-  const ember=g.createLinearGradient(0,.5,0,.62);ember.addColorStop(0,'rgba(255,120,40,.95)');ember.addColorStop(1,'rgba(120,20,0,0)');g.fillStyle=ember;g.fillRect(-.085,.505,.17,.115);
-  // ガラスの映り込み
-  g.globalAlpha=.42;g.strokeStyle='#fff';g.lineWidth=.07;g.beginPath();g.moveTo(-.76,-.55);g.quadraticCurveTo(-.95,-.1,-.82,.4);g.stroke();g.lineWidth=.035;g.beginPath();g.moveTo(.8,-.42);g.quadraticCurveTo(.92,-.15,.88,.12);g.stroke();g.restore();
-  // ガラスを守る針金
-  g.strokeStyle='#241b14';g.lineWidth=.045;
-  for(const k of[-1,1]){g.beginPath();g.moveTo(k*.3,-1);g.bezierCurveTo(k*.62,-.5,k*.62,.5,k*.34,1);g.stroke()}
-  g.beginPath();g.ellipse(0,0,1.05,.13,0,0,Math.PI);g.stroke();
-  // 側面の支柱
-  g.strokeStyle=metal(1.25);g.lineWidth=.13;for(const k of[-1,1]){g.beginPath();g.moveTo(k*.72,-1.16);g.bezierCurveTo(k*1.3,-1.1,k*1.28,-.5,k*1.24,0);g.bezierCurveTo(k*1.24,.6,k*1.24,1,k*.92,1.2);g.stroke()}
-  // ふたと煙突
-  shape(metal(.4),()=>g.roundRect(-.36,-1.72,.72,.34,.08));shape(metal(.5),()=>oval(0,-1.72,.48,.1));
-  shape('#090604',()=>{for(const q of[-.2,0,.2]){g.moveTo(q+.05,-1.52);g.arc(q,-1.52,.05,0,7)}});
-  shape(metal(.88),()=>{g.moveTo(-.36,-1.42);g.quadraticCurveTo(-.5,-1.2,-.88,-1.08);g.lineTo(-.82,-.93);g.lineTo(.82,-.93);g.lineTo(.88,-1.08);g.quadraticCurveTo(.5,-1.2,.36,-1.42)});
-  // 油の入る台
-  shape(metal(.8),()=>g.roundRect(-.8,.92,1.6,.16,.06));
-  shape(metal(1.08),()=>{g.moveTo(-.78,1.06);g.bezierCurveTo(-1.12,1.12,-1.12,1.5,-1.02,1.6);g.lineTo(1.02,1.6);g.bezierCurveTo(1.12,1.5,1.12,1.12,.78,1.06)});
-  shape(metal(1.12),()=>g.roundRect(-1.1,1.55,2.2,.12,.06));
-  // 炎に照らされた縁
-  g.globalAlpha=.55+power*.45;g.strokeStyle=`hsl(${h},100%,74%)`;g.lineWidth=.03;
-  g.beginPath();g.moveTo(-.76,-.925);g.lineTo(.76,-.925);g.moveTo(-.76,.925);g.lineTo(.76,.925);g.stroke();
-  // 調節つまみ
-  g.globalAlpha=1;shape('#3a2d20',()=>g.rect(.9,1.29,.36,.06));shape('#a68a64',()=>oval(1.3,1.32,.07,.12));
-  g.restore();
-  // 立ちのぼる光の粒
-  if(!calm){g.globalCompositeOperation='lighter';for(let i=0;i<14;i++){
-    const p=(T*(.05+i%4*.018)+i*.137)%1,sx=x+Math.sin(i*2.4+T*.5)*r*(1.2+i%3*.35),sy=y+r*1.5-p*r*4.2,z=r*(.12+i%3*.05)*(1+beat*1.3);
-    g.globalAlpha=Math.sin(p*Math.PI)*.8;g.drawImage(sprite(tint(flow+i*50)),sx-z/2,sy-z/2,z,z)}}
+function candle(now,x,y,r,col,flow){
+  const T=now/1000,move=live&&!calm,beat=move?pulse:0;
+  // 「ほのお」は自然な炎の色。ほかの色では炎そのものが色づき、曲に合わせて変わる
+  const h=col===1?27:hue(flow,col),flick=calm?0:(noise(T*1.9,1.5)-.5)*1.4+(noise(T*5,7.5)-.5)*.6;
+  const goalH=move?.66+bands[0]*.12+bands[1]*.1+pulse*.12:.86+flick*.07;flameH+=(goalH-flameH)*.4;
+  const lean=calm?0:move?Math.sin(spin*2.1)*(.05+bands[4]*.25):(noise(T*.6,30.5)-.5)*.45;
+  burn(calm?1:move?T+spin*.6:T*.7,Math.max(.4,Math.min(.97,flameH)),lean,calm?0:.5+(move?bands[2]*.5+beat*.5:0),h);
+  const tall=Math.min(r*1.72,H*.8,W*1.3),wide=tall*.72,R=Math.min(r,Math.hypot(W,H)/2),light=.86+flick*.05+beat*.14;
+  // 炎に照らされた丸の中
+  const back=g.createRadialGradient(x,y+tall*.1,0,x,y+tall*.1,R*1.08);
+  back.addColorStop(0,`hsl(${h+12},100%,${64*light}%)`);back.addColorStop(.45,`hsl(${h+5},100%,${50*light}%)`);back.addColorStop(1,`hsl(${h-6},95%,${28*light}%)`);
+  g.globalAlpha=1;g.fillStyle=back;g.fillRect(x-r,y-r,r*2,r*2);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  g.drawImage(fire,x-wide/2,y-tall*.52,wide,tall);
+  // 中心のまぶしさ
+  g.globalCompositeOperation='lighter';
+  const m=g.createRadialGradient(x,y+tall*.14,0,x,y+tall*.14,tall*.42);m.addColorStop(0,`hsla(${h+14},100%,70%,${.4*light})`);m.addColorStop(1,`hsla(${h},100%,45%,0)`);
+  g.fillStyle=m;g.fillRect(x-r,y-r,r*2,r*2);
 }
 function glow(now){
-  if(lamp.look==='lantern'){
-    const base=g.getTransform();
-    try{lantern(now);return}catch(e){   // 絵を描けない端末でも止まらず、丸い光で続ける
-      console.error(e);g.restore();g.setTransform(base);size(50);tip('ランタンを描けませんでした: '+e.message)}}
   const T=now/1000,{x,y,r}=lamp,col=!track&&follow?follow.m.c:set.color,flow=live?drift:T*(calm?3:14);
   // ろうそくのような、ゆっくりした不規則なゆらぎ
   const sway=calm?0:Math.sin(T*2.1)*.5+Math.sin(T*3.7+1)*.3+Math.sin(T*5.3+2)*.2;
   const power=live?.9+pulse*.1:.95+sway*.05;
   g.globalCompositeOperation='source-over';g.save();g.beginPath();g.arc(x,y,r,0,7);g.clip();
+  if(set.fire){candle(now,x,y,r,col,flow);g.restore();ring(x,y,r);return}
   if(col===0){
     rainbow(now);g.globalAlpha=1;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
     // 全面の時は、画面に見える範囲いっぱいに模様を出す
     const w=Math.min(r,Math.max(W,H)/2+4);g.drawImage(tile,x-w,y-w,w*2,w*2);g.restore();ring(x,y,r);return}
   g.globalAlpha=Math.min(1,power);
-  // 「ほのお」は、ランタンでは赤くならず電球のような橙色にする
+  // 「ほのお」は、ここでは赤くならず電球のような橙色にする
   const tint=t=>col===1&&!live?26+(hue(t,1)+15)*.3:hue(t,col);
   // 青や紫は暗く見えるので、その分だけ白を足して明るさをそろえる
   const lit=(h,l)=>{const b=Math.max(0,Math.cos((h-255)*Math.PI/180));return `hsl(${h},100%,${l+(94-l)*b*.35}%)`};
@@ -594,10 +536,11 @@ function ring(x,y,r){
   if(!lamp.locked){g.globalCompositeOperation='source-over';g.globalAlpha=1;g.strokeStyle='#f5f1fa';g.lineWidth=2;g.setLineDash([6,8]);g.beginPath();g.arc(x,y,r+5,0,7);g.stroke();g.setLineDash([])}
 }
 $('lamp').onclick=open;$('quit').onclick=quit;$('lock').onclick=()=>lock(true);
-$('pic').onclick=()=>picture();$('cup').onclick=()=>size(50);$('pet').onclick=()=>size(65);
-$('full').onclick=()=>{lamp.look='disc';lamp.r=1e4;lamp.x=W/2;lamp.y=H/2;fit()};
+$('cup').onclick=()=>size(50);$('pet').onclick=()=>size(65);
+$('full').onclick=()=>{lamp.r=1e4;lamp.x=W/2;lamp.y=H/2;fit()};
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.body.classList.contains('wide'))wide(false);else if(!$('chat').hidden)talk(false);else if(lamp)lamp.locked?lock(false):quit()});
-addEventListener('resize',()=>{if(!lamp)return;if(lamp.look==='lantern'&&!lamp.moved)picture(lamp.locked);else fit()});
+$('fire').onclick=()=>{set.fire=!set.fire;draw();try{localStorage.hikari=JSON.stringify(set)}catch{}};
+addEventListener('resize',()=>{if(lamp)fit()});
 
 // 最初に触るまでの見本の光
 const path=a=>[W/2+Math.sin(a)*Math.min(W*.36,300),H*.46+Math.sin(a*2+.5)*Math.min(H*.17,170)];
@@ -632,7 +575,7 @@ function clear(){dots=[];kept=[];sparks=[];wipe=performance.now()+(calm?0:350)}
 function draw(){
   const b=(l,key,n)=>`<button id="${key}${n}" data-k="${key}" data-n="${n}" aria-pressed="${set[key]===n}">${l}</button>`;
   $('colors').innerHTML=COLORS.map(([n,a,w],i)=>b(`<i style="background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(u=>`hsl(${a+w*u},100%,60%)`)})"></i>${n}`,'color',i)).join('');
-  $('snd').setAttribute('aria-pressed',set.snd!==false);
+  $('snd').setAttribute('aria-pressed',set.snd!==false);$('fire').setAttribute('aria-pressed',!!set.fire);
   $('fades').innerHTML=FADES.map(([n],i)=>b(n,'fade',i)).join('');
 }
 $('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.k&&b.id!=='clear')return;
