@@ -2,7 +2,12 @@
 <html lang="ja"><head><meta charset="utf-8">
 <title>光のらくがき</title>
 <meta name="claude:search" content="A full-screen touch drawing toy in Japanese. Drag one or more fingers across a black screen and each stroke glows in shifting colors with small sparks, then fades or stays. People who have the page open together draw on the same screen live. Has four color sets, three fade speeds and a clear button. Strokes play random chimes, and kept strokes pulse, sway and change color to a built-in tune or the viewer's own audio file. A lantern mode lights one adjustable flickering circle to stand a paper cup or bottle on. Also known as light painting, glow doodle or neon trails.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="光のらくがき">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <style>
@@ -11,22 +16,38 @@
 html,body{height:100%;margin:0;background:#050407;color:#f5f1fa;overflow:hidden;overscroll-behavior:none}
 body{font:500 15px/1.3 "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-header{position:fixed;top:60px;left:0;right:0;text-align:center;pointer-events:none;transition:opacity .6s;padding:0 16px}
+header{position:fixed;top:calc(96px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;pointer-events:none;transition:opacity .6s;padding:0 16px}
 h1{font-size:34px;line-height:1.05;margin:0 0 10px;font-weight:700}
 p{margin:0;font-size:16px}
 .off{opacity:0}
-#who{position:fixed;top:8px;left:16px;right:212px;min-height:44px;display:flex;align-items:center;font-size:14px;color:#cfc6da;pointer-events:none}
-nav{position:fixed;left:0;right:0;bottom:16px;width:min(420px,calc(100% - 32px));margin:auto;display:grid;gap:8px;transition:opacity .25s}
-#lamp{position:fixed;top:8px;right:16px;background:#1b1820;padding:0 14px}
-#invite{position:fixed;top:8px;right:112px;background:#ffd9a0;color:#141118;font-weight:700;padding:0 14px;min-width:88px}
+#top{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;width:min(420px,calc(100% - 32px));margin:auto;pointer-events:none;transition:opacity .25s}
+#top div{display:flex;gap:6px}
+#top button{pointer-events:auto;background:#1b1820}
+#who{margin:6px 0 0;text-align:center;font-size:14px;color:#cfc6da}
+#top.busy{opacity:.12}#top.busy button{pointer-events:none}
+#show{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:16px;background:#1b1820;padding:0 14px;opacity:.4;display:none}
+.wide #show{display:block}.wide #top,.wide #bar,.wide #hint,.wide #chat{display:none}
+#chat{position:fixed;top:calc(60px + env(safe-area-inset-top,0px));left:0;right:0;margin:auto;width:min(420px,calc(100% - 32px));background:#1b1820;border-radius:16px;padding:12px;display:grid;gap:10px}
+#chat>div,#chat form{display:flex;gap:6px}
+#chat button{background:#332d3c}
+#chat #call,#chat #sendmsg{background:#ffd9a0;color:#141118;font-weight:700}
+#sendmsg{flex:none;padding:0 16px}
+#chat input{flex:1;min-height:44px;border:1px solid #6d6478;border-radius:12px;background:#050407;color:inherit;font:inherit;font-size:16px;padding:0 12px;-webkit-user-select:text;user-select:text}
+#log{max-height:26vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+#log li,#pop{overflow-wrap:anywhere;padding:7px 12px;border-radius:12px;background:#332d3c;max-width:85%;align-self:flex-start}
+#log .me{align-self:flex-end;background:#5ee6ff;color:#07181c}
+#log .note{background:none;color:#cfc6da;align-self:center;font-size:14px;padding:0}
+#pop{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));left:0;right:0;margin:auto;width:fit-content;pointer-events:none;transition:opacity .5s}
+nav{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom,0px));width:min(420px,calc(100% - 32px));margin:auto;display:grid;gap:8px;transition:opacity .25s}
+#top #invite{background:#ffd9a0;color:#141118;font-weight:700}
 [hidden]{display:none!important}
-#lampbar,.lamp #fadebar,.lamp #lamp,.lamp #invite,.lamp #hint,.lamp #who{display:none}
+#lampbar,.lamp #fadebar,.lamp #top,.lamp #hint,.lamp #chat{display:none}
 .lamp #lampbar{display:flex}
 #lampbar button{flex:auto}
 #song:has(+#listen:not([hidden])){display:none}
 #listen{background:#ffd9a0;color:#141118;font-weight:700;width:min(240px,100%);margin:auto}
 #lock{background:#ffd9a0;color:#141118;font-weight:700}
-#tip{text-wrap:balance;position:fixed;top:12px;left:0;right:0;margin:auto;width:fit-content;max-width:calc(100% - 16px);padding:8px 14px;border-radius:14px;background:#1b1820;text-align:center;font-size:16px;pointer-events:none;transition:opacity .6s}
+#tip{text-wrap:balance;position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:0;right:0;margin:auto;width:fit-content;max-width:calc(100% - 16px);padding:8px 14px;border-radius:14px;background:#1b1820;text-align:center;font-size:16px;pointer-events:none;transition:opacity .6s}
 .locked #bar{visibility:hidden}
 nav.busy{opacity:.12;pointer-events:none}
 nav div{display:flex;gap:4px;background:#1b1820;border-radius:16px;padding:4px}
@@ -40,9 +61,15 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </style></head><body>
 <canvas id="c" aria-label="指でなぞると光る画面"></canvas>
 <header id="hint"><h1>光のらくがき</h1><p>指でなぞってみて。何本でもOK</p></header>
-<div id="who" role="status">つないでいます…</div>
-<button id="invite" hidden>招待する</button>
-<button id="lamp">あんどん</button>
+<div id="top"><div><button id="invite" hidden>招待</button><button id="talk" hidden aria-expanded="false">会話</button><button id="lamp">あんどん</button><button id="hide">全画面</button></div>
+<p id="who" role="status">つないでいます…</p></div>
+<button id="show">もどる</button>
+<section id="chat" aria-label="会話" hidden>
+<div><button id="call">通話をはじめる</button><button id="mute" hidden aria-pressed="false">マイクを切る</button><button id="shut">とじる</button></div>
+<ul id="log" aria-live="polite"><li class="note">一緒に開いている人だけに届きます。記録は残りません</li></ul>
+<form id="form"><input id="msg" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="メッセージ" aria-label="メッセージ"><button id="sendmsg">送る</button></form>
+</section>
+<div id="pop" class="off" role="status"></div>
 <div id="tip" class="off" role="status"></div>
 <nav id="bar">
 <p id="song" role="status"></p>
@@ -106,6 +133,7 @@ function move(f,x,y){
   f.gap-=len;f.ring=(f.ring||0)+len;if(f.ring>45){f.ring=0;chime(x)}
   f.mx=nx;f.my=ny;f.x=x;f.y=y;
 }
+const busy=on=>{for(const i of['bar','top'])$(i).classList.toggle('busy',on)};
 function touch(f){chime(f.x);put(f.x,f.y,f,120,.9);spark(f.x,f.y,hue(f.t,f.col),14,130)}
 function start(){if(!demo)return;demo=false;$('hint').classList.add('off')}
 c.addEventListener('pointerdown',e=>{
@@ -113,13 +141,13 @@ c.addEventListener('pointerdown',e=>{
   if(lamp){hold(e);return}
   start();try{c.setPointerCapture(e.pointerId)}catch{}
   const f=begin(e.clientX,e.clientY);fingers.set(e.pointerId,f);
-  touch(f);note(f,true);$('bar').classList.add('busy')});
+  touch(f);note(f,true);busy(true)});
 c.addEventListener('pointermove',e=>{if(lamp){adjust(e);return}const f=fingers.get(e.pointerId);if(!f)return;
   const l=e.getCoalescedEvents?.()||[];for(const p of l.length?l:[e]){move(f,p.clientX,p.clientY);note(f)}send()});
 for(const n of['pointerup','pointercancel','lostpointercapture'])c.addEventListener(n,e=>{
   grip.delete(e.pointerId);clearTimeout(press);
   const f=fingers.get(e.pointerId);if(f)setTimeout(()=>{ink=ink.filter(i=>i!==f.ink);send()},1500);
-  fingers.delete(e.pointerId);if(!fingers.size)$('bar').classList.remove('busy')});
+  fingers.delete(e.pointerId);if(!fingers.size)busy(false)});
 for(const n of['touchstart','touchmove'])c.addEventListener(n,e=>e.preventDefault(),{passive:false});
 for(const n of['gesturestart','contextmenu'])document.addEventListener(n,e=>e.preventDefault());
 
@@ -266,6 +294,7 @@ function note(f,first){
 }
 function send(){
   room?.presence({ink:ink.map(i=>({...i,p:i.p.map(q=>[...q])})),fade:set.fade,rev:shared.rev,clear:shared.clear,
+    voice:mic?true:null,
     mus:track?{n:beats,g:Math.round(goal),c:set.color,b:[...bands].map(v=>Math.round(Math.min(1,v)*100))}:null}).catch(()=>{});
 }
 const int=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
@@ -276,7 +305,7 @@ function receive(peer){
   if(int(s.rev,1e9)&&FADES[s.fade]&&int(s.fade,2)&&(s.rev>shared.rev||s.rev===shared.rev&&s.rev&&s.fade>set.fade)){
     shared.rev=s.rev;if(s.fade!==set.fade)choose('fade',s.fade);changed=true}
   if(changed)send();
-  hear(peer.peer,s.mus);
+  hear(peer.peer,s.mus);calling(peer.peer,s.voice===true);
   const was=seen.get(peer.peer)||new Map(),now=new Map();
   for(const i of Array.isArray(s.ink)?s.ink.slice(0,6):[]){
     if(!i||!int(i.id,1e9)||!int(i.n,1e9)||!int(i.c,3)||!Array.isArray(i.p))continue;
@@ -302,12 +331,64 @@ function people(){
     const url=room.link(),text='一緒に光で描こう';
     try{if(navigator.share)await navigator.share({title:'光のらくがき',text,url});else{await navigator.clipboard.writeText(url);$('song').textContent='招待リンクをコピーしました'}}
     catch(e){if(e.name!=='AbortError')$('song').textContent=url}}}
-  room.onSound?.((stream,peer)=>{sounds.set(peer,stream);radioUpdate()});
+  room.onSound?.((stream,peer,type)=>{if(type==='voice'){voices.set(peer,stream);voiceUpdate()}else{sounds.set(peer,stream);radioUpdate()}});
+  if(room.say){$('talk').hidden=false;room.onSay(t=>{if(typeof t==='string'&&t.trim())message(t.slice(0,200),false)})}
   const end=()=>{room=null;people()};
-  room.onPeers(c=>{for(const p of[...c.joined,...c.updated])receive(p);for(const p of c.left){seen.delete(p.peer);sounds.delete(p.peer);if(follow?.peer===p.peer)hear(p.peer,null)}people()},end);
+  room.onPeers(c=>{for(const p of[...c.joined,...c.updated])receive(p);for(const p of c.left){seen.delete(p.peer);sounds.delete(p.peer);voices.delete(p.peer);calling(p.peer,false);if(follow?.peer===p.peer)hear(p.peer,null)}people()},end);
   room.onConnection(()=>setTimeout(people,room?.connected()?0:2000),end);
   send();
 })();
+
+// ---- 会話: 文字と声 ----
+let mic=null,micAsk=false,popTimer=0;
+const voices=new Map(),speakers=new Map(),callers=new Set();
+function pop(t){clearTimeout(popTimer);$('pop').textContent=t;$('pop').classList.remove('off');popTimer=setTimeout(()=>$('pop').classList.add('off'),5000)}
+function message(t,me){
+  const li=document.createElement('li');li.textContent=t;li.className=me===null?'note':me?'me':'';
+  $('log').append(li);while($('log').children.length>100)$('log').firstChild.remove();$('log').scrollTop=1e6;
+  if(!me&&($('chat').hidden||lamp||document.body.classList.contains('wide'))){pop(t);if(me===false)$('talk').textContent='会話 ●'}
+}
+function talk(open){$('chat').hidden=!open;$('talk').setAttribute('aria-expanded',open);if(open){$('talk').textContent='会話';$('hint').classList.add('off');$('log').scrollTop=1e6;$('pop').classList.add('off')}else $('msg').blur()}
+// 友人の声は、自分も通話に入っている時だけ鳴らす
+function voiceUpdate(){
+  for(const[id,a]of speakers)if(!mic||!callers.has(id)||voices.get(id)!==a.srcObject){a.pause();a.srcObject=null;speakers.delete(id)}
+  if(mic)for(const[id,s]of voices)if(callers.has(id)&&!speakers.has(id)){const a=new Audio();a.setAttribute('playsinline','');a.srcObject=s;speakers.set(id,a);a.play().catch(()=>{})}
+  $('call').textContent=mic?'通話を終わる':callers.size?'通話に参加する':'通話をはじめる';$('mute').hidden=!mic;
+}
+function calling(id,on){
+  if(on===callers.has(id))return;
+  if(on){callers.add(id);message(mic?'友人が通話に入りました':'友人が通話しています。「会話」から参加できます',null)}
+  else{callers.delete(id);voices.delete(id);if(mic)message('友人が通話から抜けました',null)}
+  voiceUpdate();
+}
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
+function hangup(){if(!mic)return;room?.speak?.(null);for(const t of mic.getTracks())t.stop();mic=null;session('playback');send();voiceUpdate()}
+$('call').onclick=async()=>{
+  if(mic){hangup();return}if(micAsk)return;micAsk=true;
+  try{session('play-and-record');
+    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    mic.getTracks()[0].onended=hangup;$('mute').textContent='マイクを切る';$('mute').setAttribute('aria-pressed',false);
+    room?.speak?.(mic);send();voiceUpdate();if(!callers.size)message('友人が「通話に参加する」を押すと話せます',null);
+  }catch{mic=null;session('playback');message('マイクを使えませんでした。Safariの設定でマイクを許可してください',null)}
+  micAsk=false;
+};
+$('mute').onclick=()=>{const t=mic?.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$('mute').textContent=t.enabled?'マイクを切る':'マイクを入れる';$('mute').setAttribute('aria-pressed',!t.enabled)};
+$('talk').onclick=()=>talk($('chat').hidden);$('shut').onclick=()=>talk(false);
+$('form').onsubmit=e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;
+  if(!room||room.peers().length<2){message('まだ誰もつながっていません。「招待」から呼べます',null);return}
+  room.say(t);message(t,true);$('msg').value=''};
+
+// ---- 全画面 ----
+// iPhoneのSafariは全画面の命令に対応していないので、ボタンを隠し、ホーム画面からの起動を案内する
+const root=document.documentElement,alone=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
+function wide(on){
+  document.body.classList.toggle('wide',on);if(on){start();talk(false)}
+  if(on&&root.requestFullscreen)root.requestFullscreen().catch(()=>{});
+  else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  else if(on&&!alone)pop('Safariの共有ボタンから「ホーム画面に追加」すると、上下のバーも消えます');
+}
+$('hide').onclick=()=>wide(true);$('show').onclick=()=>wide(false);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('wide')});
 
 // ---- あんどん: 紙コップやペットボトルの底に合わせて丸く光らせる ----
 let lamp=null,press=0,tipTimer=0,awake=null;
@@ -399,7 +480,7 @@ function ring(x,y,r){
 $('lamp').onclick=open;$('quit').onclick=quit;$('lock').onclick=()=>lock(true);
 $('cup').onclick=()=>size(50);$('pet').onclick=()=>size(65);
 $('full').onclick=()=>{lamp.r=1e4;lamp.x=W/2;lamp.y=H/2;fit()};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&lamp)lamp.locked?lock(false):quit()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.body.classList.contains('wide'))wide(false);else if(!$('chat').hidden)talk(false);else if(lamp)lamp.locked?lock(false):quit()});
 addEventListener('resize',()=>{if(lamp)fit()});
 
 // 最初に触るまでの見本の光

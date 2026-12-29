@@ -17,7 +17,12 @@ export async function connect(onTrouble){
   addEventListener('hashchange',()=>location.reload());
   const net=joinRoom({appId:'yamaguchihusjjp-a11y.github.io/hikari',password:secret,identity:'none',relayConfig:{warnOnRelayFailure:false}},secret);
   const me=(await net.getSelf()).peerId;
-  const wire=net.makeAction('state');
+  const wire=net.makeAction('state'),chat=net.makeAction('chat');
+  // 声は、通話に入っている人にだけ送る
+  let voice=null;const told=new Set();
+  const speakTo=()=>{if(!voice)return;for(const[id,p]of all){if(id===me)continue;
+    if(p.voice===true&&!told.has(id)){told.add(id);Promise.resolve(net.addStream(voice,{target:id,metadata:{type:'voice'}})).catch(()=>told.delete(id))}
+    else if(p.voice!==true&&told.delete(id))try{net.removeStream(voice,{target:id})}catch{}}};
   const all=new Map([[me,{}]]);
   const view=(peer,presence)=>({peer,presence,kind:'viewer',sameTab:peer===me});
   const peers=()=>[...all].map(([id,p])=>view(id,p));
@@ -26,17 +31,17 @@ export async function connect(onTrouble){
 
   // 曲の音は会話向けの低い音質になりがちなので、上限を上げる
   const tune=()=>setTimeout(()=>{for(const{connection}of Object.values(net.getPeers()))for(const s of connection?.getSenders()||[]){
-    if(s.track?.kind!=='audio')continue;const p=s.getParameters();if(p.encodings?.[0]){p.encodings[0].maxBitrate=128000;s.setParameters(p).catch(()=>{})}}},1500);
+    if(s.track?.contentHint!=='music')continue;const p=s.getParameters();if(p.encodings?.[0]){p.encodings[0].maxBitrate=128000;s.setParameters(p).catch(()=>{})}}},1500);
   const add=(stream,opt)=>Promise.resolve(net.addStream(stream,opt)).then(tune).catch(()=>{});
 
   net.onPeerJoin(({peerId})=>{
     all.set(peerId,{});heard.set(peerId,Date.now());onTrouble('');
     wire.send(all.get(me),{target:peerId}).catch(()=>{});
-    if(playing)add(playing,{target:peerId});
+    if(playing)add(playing,{target:peerId,metadata:{type:'music'}});
     tell({peers:peers(),joined:[view(peerId,{})],updated:[],left:[]});
   });
   const gone=peerId=>{
-    heard.delete(peerId);const p=all.get(peerId);if(!p)return;all.delete(peerId);
+    heard.delete(peerId);const p=all.get(peerId);if(!p)return;all.delete(peerId);told.delete(peerId);
     tell({peers:peers(),joined:[],updated:[],left:[view(peerId,p)]});
   };
   net.onPeerLeave(({peerId})=>gone(peerId));
@@ -50,16 +55,20 @@ export async function connect(onTrouble){
   addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   wire.onMessage((data,{peerId})=>{
     if(!data||typeof data!=='object'||Array.isArray(data)||peerId===me)return;
-    const back=!all.has(peerId);all.set(peerId,data);heard.set(peerId,Date.now());
+    const back=!all.has(peerId);all.set(peerId,data);heard.set(peerId,Date.now());speakTo();
     tell({peers:peers(),joined:back?[view(peerId,data)]:[],updated:back?[]:[view(peerId,data)],left:[]});
   });
   net.onError(e=>{if(e.code==='peer-connect-failed'&&all.size<2)onTrouble('つながりにくいようです。Wi-Fiで試してください')});
 
   return{
     link:()=>location.href,
-    cast(stream){for(const t of stream.getAudioTracks())t.contentHint='music';playing=stream;add(stream)},
+    cast(stream){for(const t of stream.getAudioTracks())t.contentHint='music';playing=stream;add(stream,{metadata:{type:'music'}})},
     hush(stream){if(playing===stream)playing=null;try{Promise.resolve(net.removeStream(stream)).catch(()=>{})}catch{}},
-    onSound(f){net.onPeerStream((stream,{peerId})=>f(stream,peerId))},
+    onSound(f){net.onPeerStream((stream,{peerId,metadata})=>f(stream,peerId,metadata?.type))},
+    say(t){chat.send(t).catch(()=>{})},
+    onSay(f){chat.onMessage(t=>f(t))},
+    speak(stream){if(voice)for(const id of told)try{net.removeStream(voice,{target:id})}catch{}
+      told.clear();voice=stream;speakTo()},
     peers,connected:()=>true,
     onConnection(f){queueMicrotask(()=>f(true))},
     onPeers(f){tell=f;queueMicrotask(()=>f({peers:peers(),joined:peers(),updated:[],left:[]}))},
