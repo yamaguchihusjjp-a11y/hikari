@@ -8,7 +8,7 @@ function code(){
   if(have)return have;
   const abc='abcdefghijkmnpqrstuvwxyz23456789';
   const made=[...crypto.getRandomValues(new Uint8Array(16))].map(n=>abc[n%32]).join('');
-  history.replaceState(null,'','#'+made);
+  history.replaceState(null,'',location.pathname+location.search+'#'+made);
   return made;
 }
 
@@ -61,7 +61,7 @@ export async function connect(onTrouble){
   net.onError(e=>{if(e.code==='peer-connect-failed'&&all.size<2)onTrouble('つながりにくいようです。Wi-Fiで試してください')});
 
   return{
-    link:()=>location.href,
+    link:()=>location.origin+location.pathname+location.hash,
     cast(stream){for(const t of stream.getAudioTracks())t.contentHint='music';playing=stream;add(stream,{metadata:{type:'music'}})},
     hush(stream){if(playing===stream)playing=null;try{Promise.resolve(net.removeStream(stream)).catch(()=>{})}catch{}},
     onSound(f){net.onPeerStream((stream,{peerId,metadata})=>f(stream,peerId,metadata?.type))},
