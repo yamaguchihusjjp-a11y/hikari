@@ -23,6 +23,7 @@ nav{position:fixed;left:0;right:0;bottom:16px;width:min(420px,calc(100% - 32px))
 #lampbar,.lamp #fadebar,.lamp #lamp,.lamp #invite,.lamp #hint,.lamp #who{display:none}
 .lamp #lampbar{display:flex}
 #lampbar button{flex:auto}
+#song:has(+#listen:not([hidden])){display:none}
 #listen{background:#ffd9a0;color:#141118;font-weight:700;width:min(240px,100%);margin:auto}
 #lock{background:#ffd9a0;color:#141118;font-weight:700}
 #tip{text-wrap:balance;position:fixed;top:12px;left:0;right:0;margin:auto;width:fit-content;max-width:calc(100% - 16px);padding:8px 14px;border-radius:14px;background:#1b1820;text-align:center;font-size:16px;pointer-events:none;transition:opacity .6s}
