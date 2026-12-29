@@ -61,7 +61,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </style></head><body>
 <canvas id="c" aria-label="指でなぞると光る画面"></canvas>
 <header id="hint"><h1>光のらくがき</h1><p>指でなぞってみて。何本でもOK</p></header>
-<div id="top"><div><button id="invite" hidden>招待</button><button id="talk" hidden aria-expanded="false">会話</button><button id="lamp">あんどん</button><button id="hide">全画面</button></div>
+<div id="top"><div><button id="invite" hidden>招待</button><button id="talk" hidden aria-expanded="false">会話</button><button id="lamp">ランタン</button><button id="hide">全画面</button></div>
 <p id="who" role="status">つないでいます…</p></div>
 <button id="show">もどる</button>
 <section id="chat" aria-label="会話" hidden>
@@ -390,7 +390,7 @@ function wide(on){
 $('hide').onclick=()=>wide(true);$('show').onclick=()=>wide(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('wide')});
 
-// ---- あんどん: 紙コップやペットボトルの底に合わせて丸く光らせる ----
+// ---- ランタン: 紙コップやペットボトルの底に合わせて丸く光らせる ----
 let lamp=null,press=0,tipTimer=0,awake=null;
 const grip=new Map();
 const MM=6.05;   // iPhoneの画面で1mmがおよそ何pxか
@@ -462,7 +462,7 @@ function glow(now){
     // 全面の時は、画面に見える範囲いっぱいに模様を出す
     const w=Math.min(r,Math.max(W,H)/2+4);g.drawImage(tile,x-w,y-w,w*2,w*2);g.restore();ring(x,y,r);return}
   g.globalAlpha=Math.min(1,power);
-  // 「ほのお」は、あんどんでは赤くならず電球のような橙色にする
+  // 「ほのお」は、ランタンでは赤くならず電球のような橙色にする
   const tint=t=>col===1&&!live?26+(hue(t,1)+15)*.3:hue(t,col);
   // 青や紫は暗く見えるので、その分だけ白を足して明るさをそろえる
   const lit=(h,l)=>{const b=Math.max(0,Math.cos((h-255)*Math.PI/180));return `hsl(${h},100%,${l+(94-l)*b*.35}%)`};
