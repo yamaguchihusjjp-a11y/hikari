@@ -23,6 +23,7 @@ nav{position:fixed;left:0;right:0;bottom:16px;width:min(420px,calc(100% - 32px))
 #lampbar,.lamp #fadebar,.lamp #lamp,.lamp #invite,.lamp #hint,.lamp #who{display:none}
 .lamp #lampbar{display:flex}
 #lampbar button{flex:auto}
+#listen{background:#ffd9a0;color:#141118;font-weight:700;width:min(240px,100%);margin:auto}
 #lock{background:#ffd9a0;color:#141118;font-weight:700}
 #tip{text-wrap:balance;position:fixed;top:12px;left:0;right:0;margin:auto;width:fit-content;max-width:calc(100% - 16px);padding:8px 14px;border-radius:14px;background:#1b1820;text-align:center;font-size:16px;pointer-events:none;transition:opacity .6s}
 .locked #bar{visibility:hidden}
@@ -44,6 +45,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <div id="tip" class="off" role="status"></div>
 <nav id="bar">
 <p id="song" role="status"></p>
+<button id="listen" hidden>友人の曲を聞く</button>
 <div role="group" aria-label="音"><button id="snd" aria-pressed="true">なぞる音</button><button id="tune" aria-pressed="false">内蔵の曲</button><button id="pick" aria-pressed="false">曲を選ぶ</button><input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></div>
 <div role="group" aria-label="色" id="colors"></div>
 <div id="lampbar"><button id="cup">紙コップ</button><button id="pet">ボトル</button><button id="full">全面</button><button id="lock">固定する</button><button id="quit">もどる</button></div>
@@ -163,7 +165,7 @@ function compose(){
   }
   return o.startRendering();
 }
-function stop(){job++;if(track){track.onended=null;try{track.stop()}catch{}track.disconnect();track=null;send()}ui('')}
+function stop(){job++;if(track){track.onended=null;try{track.stop()}catch{}track.disconnect();track=null;castStop();send();radioUpdate()}ui('')}
 function ui(on,text=''){for(const i of['tune','pick'])$(i).setAttribute('aria-pressed',i===on);
   $('tune').textContent=on==='tune'?'曲を止める':'内蔵の曲';$('pick').textContent=on==='pick'?'曲を止める':'曲を選ぶ';$('song').textContent=text}
 async function play(which,load,name){
@@ -173,7 +175,7 @@ async function play(which,load,name){
   if(FADES[set.fade][1]!==Infinity){choose('fade',2);shared.rev++;send();setTimeout(send,700)}
   try{
     const buf=await load();if(mine!==job)return;
-    track=ac.createBufferSource();track.buffer=buf;track.loop=true;track.connect(ana);track.start();
+    track=ac.createBufferSource();track.buffer=buf;track.loop=true;track.connect(ana);track.start();castStart();radioUpdate();
     ui(which,kept.length||lamp?name:name+'　光を描くと曲に合わせて動きます');
   }catch{if(mine===job)ui('','この曲は読み込めませんでした。別のファイルを試してください')}
 }
@@ -188,6 +190,21 @@ $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
 const bands=new Float32Array(8);
 let live=false,follow=null,beats=0,lastMus=0;
 let pulse=0,avg=0,lastBeat=0,drift=0,goal=0,sway=0,budget=2500;
+// 友人の曲の音。iPhoneは押さないと音を出せないので、ボタンで聞き始める
+const sounds=new Map(),radio=new Audio();
+let tuned=false;
+radio.setAttribute('playsinline','');
+function radioUpdate(){
+  const s=follow&&!track?sounds.get(follow.peer):null;
+  $('listen').hidden=!s;$('listen').textContent=tuned?'友人の曲を消す':'友人の曲を聞く';
+  if(!s||!tuned){radio.pause();radio.srcObject=null;return}
+  if(radio.srcObject!==s){radio.srcObject=s;radio.play().catch(e=>{if(e.name!=='AbortError'){tuned=false;radioUpdate()}})}
+}
+$('listen').onclick=()=>{tuned=!tuned;radioUpdate()};
+let cast=null;   // 自分の曲を友人へ送る出口
+function castStop(){if(cast){try{ana.disconnect(cast)}catch{}room?.hush?.(cast.stream);cast=null}}
+function castStart(){castStop();if(!room?.cast)return;
+  try{cast=ac.createMediaStreamDestination();ana.connect(cast);room.cast(cast.stream)}catch{cast=null}}
 function burst(){for(let i=0;i<6&&kept.length;i++){const d=kept[Math.floor(Math.random()*kept.length)];spark(d.x,d.y,hue(d.p+drift,d.col),2,110)}}
 function listen(now,dt){
   ana.getByteFrequencyData(bins);const hz=ac.sampleRate/ana.fftSize;
@@ -210,9 +227,9 @@ function ease(dt){
 function hear(peer,m){
   if(follow&&follow.peer!==peer)return;
   if(!m||!int(m.n,1e9)||!int(m.c,3)||!int(m.g,1e9)||!Array.isArray(m.b)||m.b.length!==8||!m.b.every(v=>int(v,100))){
-    if(follow){follow=null;if(!track)$('song').textContent=''}return}
+    if(follow){follow=null;if(!track)$('song').textContent='';radioUpdate()}return}
   if(!follow&&!track){goal=drift=m.g;beats=m.n;$('song').textContent='友人の曲に合わせて光っています';start()}
-  follow={peer,m,at:performance.now()};
+  const fresh=!follow;follow={peer,m,at:performance.now()};if(fresh)radioUpdate();
 }
 function copy(now,dt){
   if(now-follow.at>4000){hear(follow.peer,null);return false}
@@ -280,8 +297,9 @@ function people(){
     const url=room.link(),text='一緒に光で描こう';
     try{if(navigator.share)await navigator.share({title:'光のらくがき',text,url});else{await navigator.clipboard.writeText(url);$('song').textContent='招待リンクをコピーしました'}}
     catch(e){if(e.name!=='AbortError')$('song').textContent=url}}}
+  room.onSound?.((stream,peer)=>{sounds.set(peer,stream);radioUpdate()});
   const end=()=>{room=null;people()};
-  room.onPeers(c=>{for(const p of[...c.joined,...c.updated])receive(p);for(const p of c.left){seen.delete(p.peer);if(follow?.peer===p.peer)hear(p.peer,null)}people()},end);
+  room.onPeers(c=>{for(const p of[...c.joined,...c.updated])receive(p);for(const p of c.left){seen.delete(p.peer);sounds.delete(p.peer);if(follow?.peer===p.peer)hear(p.peer,null)}people()},end);
   room.onConnection(()=>setTimeout(people,room?.connected()?0:2000),end);
   send();
 })();
