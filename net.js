@@ -34,6 +34,9 @@ export async function connect(onTrouble){
   // 「声が届かない」と言われたら、その人にだけ送り直す
   const again=net.makeAction('again');
   again.onMessage((kind,{peerId})=>{
+    if(kind==='music'&&playing){
+      const stream=playing;try{net.removeStream(stream,{target:peerId})}catch{}
+      setTimeout(()=>{if(playing===stream&&all.has(peerId))add(stream,{target:peerId,metadata:{type:'music'}})},400+Math.random()*600);return}
     if(kind!=='voice'||!voice||!told.has(peerId))return;
     try{net.removeStream(voice,{target:peerId})}catch{}
     told.delete(peerId);setTimeout(speakTo,400+Math.random()*600);

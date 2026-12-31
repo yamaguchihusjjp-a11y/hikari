@@ -44,8 +44,11 @@ nav{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom,0px
 #lampbar,.lamp #fadebar,.lamp #top,.lamp #hint,.lamp #chat{display:none}
 .lamp #lampbar{display:flex}
 #lampbar button{flex:auto;padding:0 2px}
-#song:has(+#listen:not([hidden])){display:none}
-#listen{background:#ffd9a0;color:#141118;font-weight:700;width:min(240px,100%);margin:auto}
+.lamp #song:has(+#volrow:not([hidden])){display:none}
+#volrow{align-items:center;padding-left:14px}
+#volrow label{display:flex;flex:1;align-items:center;gap:10px;white-space:nowrap}
+#vol{flex:1;width:0;height:44px;margin:0 10px 0 0;accent-color:#ffd9a0}
+#listen{flex:none;padding:0 12px;background:#332d3c}
 #lock{background:#ffd9a0;color:#141118;font-weight:700}
 #tip{text-wrap:balance;position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:0;right:0;margin:auto;width:fit-content;max-width:calc(100% - 16px);padding:8px 14px;border-radius:14px;background:#1b1820;text-align:center;font-size:16px;pointer-events:none;transition:opacity .6s}
 .locked #bar{visibility:hidden}
@@ -73,7 +76,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <div id="tip" class="off" role="status"></div>
 <nav id="bar">
 <p id="song" role="status"></p>
-<button id="listen" hidden>友人の曲を聞く</button>
+<div id="volrow" hidden><label>曲の音量<input id="vol" type="range" min="0" max="100" value="55"></label><button id="listen" hidden>消す</button></div>
 <div role="group" aria-label="音"><button id="snd" aria-pressed="true">なぞる音</button><button id="tune" aria-pressed="false">内蔵の曲</button><button id="pick" aria-pressed="false">曲を選ぶ</button><input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></div>
 <div role="group" aria-label="色" id="colors"></div>
 <div id="lampbar"><button id="cup">コップ</button><button id="pet">ボトル</button><button id="full">全面</button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="quit">もどる</button></div>
@@ -81,7 +84,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=11;
+const VERSION=12;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -168,7 +171,10 @@ function wake(){
     ac=new A();out=ac.createDynamicsCompressor();out.connect(ac.destination);
     echo=ac.createDelay(1);echo.delayTime.value=.27;const fb=ac.createGain();fb.gain.value=.35;
     echo.connect(fb).connect(echo);fb.connect(out);
-    ana=ac.createAnalyser();ana.fftSize=1024;ana.smoothingTimeConstant=.3;ana.connect(out);bins=new Uint8Array(ana.frequencyBinCount);
+    ana=ac.createAnalyser();ana.fftSize=1024;ana.smoothingTimeConstant=.3;
+    bins=new Uint8Array(ana.frequencyBinCount);
+    // 曲だけの音量。光の動きを測る所より後ろなので、小さくしても光は変わらない
+    music=ac.createGain();music.gain.value=loud();ana.connect(music);music.connect(out);radioUpdate();
   }
   if(ac.state!=='running')ac.resume().catch(()=>{});
 }
@@ -226,17 +232,48 @@ const bands=new Float32Array(8),peak=new Float32Array(8).fill(.2);
 let lowWas=0,spin=0;
 let live=false,follow=null,beats=0,lastMus=0;
 let pulse=0,avg=0,lastBeat=0,drift=0,goal=0,sway=0,budget=2500;
-// 友人の曲の音。iPhoneは押さないと音を出せないので、ボタンで聞き始める
+// 友人の曲の音。自分の音量つまみが効くように、同じ音の通り道へ流す
 const sounds=new Map(),radio=new Audio();
-let tuned=false;
+let music=null,tuned=true,tap=null,tapAna=null,tapOf=null,plain=false,quiet=0,musicWait=0,spoke=0;
 radio.setAttribute('playsinline','');
+const loud=()=>((set.vol??55)/100)**2;
+function untap(){if(tap){try{tap.disconnect()}catch{}}tap=tapAna=tapOf=null;plain=false;quiet=0;radio.pause();radio.srcObject=null}
 function radioUpdate(){
-  const s=follow&&!track?sounds.get(follow.peer):null;
-  $('listen').hidden=!s;$('listen').textContent=tuned?'友人の曲を消す':'友人の曲を聞く';
-  if(!s||!tuned){radio.pause();radio.srcObject=null;return}
-  if(radio.srcObject!==s){radio.srcObject=s;radio.play().catch(e=>{if(e.name!=='AbortError'){tuned=false;radioUpdate()}})}
+  const mine=!!track,s=follow&&!mine?sounds.get(follow.peer):null;
+  $('volrow').hidden=!mine&&!follow;$('listen').hidden=mine||!follow;$('listen').textContent=tuned?'消す':'聞く';
+  if(!s||!tuned||!ac){untap();return}
+  if(tapOf===s)return;
+  untap();tapOf=s;radio.muted=true;radio.srcObject=s;radio.play().catch(()=>{});
+  try{tap=ac.createMediaStreamSource(s);tapAna=ac.createAnalyser();tap.connect(tapAna);tap.connect(music)}catch{tap=null;aloud()}
 }
-$('listen').onclick=()=>{tuned=!tuned;radioUpdate()};
+// 端末によって通り道に音が流れない時は、部品からそのまま鳴らす（音量つまみは効かない）
+function aloud(){plain=true;radio.muted=false;radio.play().catch(()=>{})}
+$('listen').onclick=()=>{tuned=!tuned;wake();radioUpdate()};
+$('vol').value=set.vol??55;
+$('vol').oninput=()=>{set.vol=+$('vol').value;mix();try{localStorage.hikari=JSON.stringify(set)}catch{}};
+const peakOf=an=>{const d=new Uint8Array(an.fftSize);an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));return m/128};
+// 通話中は曲をずっと控えめにし、誰かが話している間はさらに下げる。戻りはゆっくり
+const meters=new Map();
+function mix(){
+  if(!ac||!music)return;
+  const now=performance.now(),want=new Map(mic?[['me',mic],...[...voices].filter(([id])=>callers.has(id))]:[]);
+  for(const[id,m]of meters)if(want.get(id)!==m.stream){try{m.node.disconnect()}catch{}meters.delete(id)}
+  for(const[id,stream]of want){
+    if(!meters.has(id))try{const node=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=1024;node.connect(an);meters.set(id,{stream,node,an})}catch{continue}
+    if(peakOf(meters.get(id).an)>(id==='me'?.14:.06))spoke=now}
+  const talking=mic&&now-spoke<1200;
+  music.gain.setTargetAtTime(loud()*(!mic?1:talking?.16:.45),ac.currentTime,talking?.05:.5);
+}
+setInterval(()=>{if(mic||meters.size)mix()},100);
+// 曲が届いているかを見張り、だめなら送り直してもらう
+setInterval(()=>{
+  if(ac&&(track||follow||mic)&&ac.state!=='running')ac.resume().catch(()=>{});
+  if(!follow||track||!tuned||!ac){musicWait=0;return}
+  const t=sounds.get(follow.peer)?.getAudioTracks()[0];
+  if(t&&t.readyState==='live'&&!t.muted){musicWait=0;
+    if(!plain&&tapAna&&ac.state==='running'){quiet=peakOf(tapAna)<.004&&Math.max(...follow.m.b)>15?quiet+1:0;if(quiet>4)aloud()}
+  }else if(++musicWait>4){musicWait=0;room?.ask?.(follow.peer,'music')}
+},1000);
 let cast=null;   // 自分の曲を友人へ送る出口
 function castStop(){if(cast){try{ana.disconnect(cast)}catch{}room?.hush?.(cast.stream);cast=null}}
 function castStart(){castStop();if(!room?.cast)return;
@@ -389,13 +426,13 @@ function calling(id,on){
   voiceUpdate();
 }
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
-function hangup(){if(!mic)return;room?.speak?.(null);for(const t of mic.getTracks())t.stop();mic=null;session('playback');send();voiceUpdate()}
+function hangup(){if(!mic)return;room?.speak?.(null);for(const t of mic.getTracks())t.stop();mic=null;session('playback');send();voiceUpdate();mix()}
 $('call').onclick=async()=>{
   if(mic){hangup();return}if(micAsk)return;micAsk=true;
   ready();
   try{session('play-and-record');
     mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    mic.getTracks()[0].onended=hangup;$('mute').textContent='マイクを切る';$('mute').setAttribute('aria-pressed',false);
+    mic.getTracks()[0].onended=hangup;wake();mix();$('mute').textContent='マイクを切る';$('mute').setAttribute('aria-pressed',false);
     room?.speak?.(mic);send();voiceUpdate();if(!callers.size)message('友人が「通話に参加する」を押すと話せます',null);
   }catch{mic=null;session('playback');message('マイクを使えませんでした。Safariの設定でマイクを許可してください',null)}
   micAsk=false;
