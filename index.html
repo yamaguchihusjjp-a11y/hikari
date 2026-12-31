@@ -40,14 +40,15 @@ p{margin:0;font-size:16px}
 #log li,#pop{overflow-wrap:anywhere;padding:7px 12px;border-radius:12px;background:#332d3c;max-width:85%;align-self:flex-start}
 #sky{position:fixed;left:0;right:0;width:min(452px,100%);margin:auto;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(transparent,#000 28px);mask-image:linear-gradient(transparent,#000 28px)}
 #sky ul{flex:none;display:flex;flex-direction:column;gap:2px;margin:0;padding:12px 16px 8px;list-style:none}
-#sky li{align-self:flex-start;max-width:88%;transition:opacity 1.5s;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #000) drop-shadow(0 0 9px var(--glow))}
+#sky li{align-self:flex-start;max-width:88%;transition:opacity 1.5s;text-shadow:0 0 2px #000,0 0 10px var(--glow),0 0 16px var(--glow)}
 #sky li.me{align-self:flex-end}
 #sky li.old{opacity:.9}
-.lamp #sky li{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000)}
+.lamp #sky li{text-shadow:0 0 2px #000,0 0 3px #000,0 0 7px #000}
 .lamp #sky li:nth-last-child(n+3){display:none}
 #sky li.gone{opacity:0}
 .typing #sky li.gone{opacity:.9}
-#sky span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding:1px 2px;overflow-wrap:anywhere;font-size:24px;font-weight:700;line-height:1.3;color:transparent;-webkit-background-clip:text;background-clip:text}
+#sky span{display:block;padding:1px 2px;overflow-wrap:anywhere;font-size:24px;font-weight:700;line-height:1.3}
+#sky b{display:inline-block;font-weight:700;white-space:pre;transform-origin:50% 85%}
 .typing #log li:not(.note:first-child){display:none}
 #log .me{align-self:flex-end;background:#5ee6ff;color:#07181c}
 #log .note{background:none;color:#cfc6da;align-self:center;font-size:14px;padding:0}
@@ -116,6 +117,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <div id="main"><button id="songbtn" class="pop" aria-expanded="false"><small>音</small><span></span></button><button id="fadebtn" class="pop" aria-expanded="false"><small>消え方</small><span></span></button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="gear" aria-expanded="false" aria-controls="panel">設定</button><button id="quit">もどる</button></div>
 <section id="panel" aria-label="設定" hidden>
 <div class="row"><b>光の感度</b><input id="sense" type="range" min="0" max="100" value="50" aria-label="光の感度"><output id="senseout"></output></div>
+<div class="row"><b>文字の動き</b><input id="word" type="range" min="0" max="100" value="50" aria-label="文字の動きの感度"><output id="wordout"></output></div>
 <div class="row"><b>曲の音量</b><input id="vol" type="range" min="0" max="100" value="55" aria-label="曲の音量"><output id="volout"></output></div>
 <div class="row" id="ringrow"><b>なぞる音<br>の音量</b><input id="ring" type="range" min="0" max="100" value="50" aria-label="なぞる音の音量"><output id="ringout"></output></div>
 <div class="row" id="slowrow"><b>ゆっくり<br>消える時間</b><input id="slow" type="range" min="2" max="20" value="4" aria-label="ゆっくり消える時間（秒）"><output id="slowout"></output></div>
@@ -127,7 +129,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=18;
+const VERSION=19;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -309,8 +311,12 @@ let panelH=0;
 function panel(on){menu();$('panel').hidden=!on;document.body.classList.toggle('setting',on);$('gear').setAttribute('aria-expanded',on);if(on)talk(false);panelH=on?$('panel').offsetHeight:0}
 $('gear').onclick=()=>panel(true);$('done').onclick=()=>{panel(false);$('gear').focus({preventScroll:true})};
 const saveSet=()=>{try{localStorage.hikari=JSON.stringify(set)}catch{}};
-const showNum=()=>{$('senseout').textContent=$('sense').value;$('volout').textContent=$('vol').value;$('ringout').textContent=$('ring').value;$('slowout').textContent=$('slow').value+'秒'};
-$('sense').value=set.sense??50;$('ring').value=set.ring??50;$('slow').value=slow();
+const showNum=()=>{$('senseout').textContent=$('sense').value;$('wordout').textContent=$('word').value;$('volout').textContent=$('vol').value;$('ringout').textContent=$('ring').value;$('slowout').textContent=$('slow').value+'秒'};
+$('sense').value=set.sense??50;$('ring').value=set.ring??50;$('word').value=set.word??50;
+// 見える文字がなければ見本を出し、曲がない時も1回跳ねさせて確かめられるようにする
+$('word').oninput=()=>{set.word=+$('word').value;showNum();saveSet();
+  if(!lines.some(l=>!l.li.classList.contains('gone')))shine('文字の動き',true,set.color);if(!live&&wordy())hop=Math.max(hop,wordy()**.7)};
+$('slow').value=slow();
 // 動かしている間、その大きさの音を鳴らして確かめられる。オフの時に上げたらオンに戻す
 $('ring').oninput=()=>{set.ring=+$('ring').value;if(set.ring&&set.snd===false){set.snd=true;draw()}
   showNum();saveSet();if(ac?.state==='running'&&ac.currentTime-lastRing>.18)ting()};
@@ -328,8 +334,11 @@ const bands=new Float32Array(8),raw=new Float32Array(8),peak=new Float32Array(8)
 let lowWas=0,spin=0,weak=0,lastWeak=0,snare=0;
 // 光の感度。50が標準。測った強さはそのまま友人へ送り、動きの大きさだけを各自の画面で変える
 const keen=()=>2**(((set.sense??50)-50)/25);     // 0で1/4、100で4倍
-function feel(){const q=keen();for(let i=0;i<8;i++)bands[i]=Math.min(1.35,raw[i]**(q<1?1+(1-q):q**-.4)*q**.45)}
-function kick(v){const p=v*keen()**.7;if(p>.5){pulse=Math.max(pulse,Math.min(1.4,p));if(p>.6)burst()}}
+const shaped=(v,q)=>Math.min(1.35,v**(q<1?1+(1-q):q**-.4)*q**.45);
+function feel(){const q=keen();for(let i=0;i<8;i++)bands[i]=shaped(raw[i],q)}
+// 文字の動きの感度。光の感度とは別で、0なら動かない
+let hop=0;const wordy=()=>set.word===0?0:2**(((set.word??50)-50)/25);
+function kick(v){const h=v*wordy()**.7;if(h>.4)hop=Math.max(hop,Math.min(1.4,h));const p=v*keen()**.7;if(p>.5){pulse=Math.max(pulse,Math.min(1.4,p));if(p>.6)burst()}}
 let live=false,follow=null,beats=0,lastMus=0;
 let pulse=0,avg=0,lastBeat=0,drift=0,goal=0,sway=0,budget=2500;
 // 友人の曲の音。自分の音量つまみが効くように、同じ音の通り道へ流す
@@ -500,14 +509,37 @@ function message(t,me,col){
   if(!me&&($('chat').hidden||lamp||document.body.classList.contains('wide'))){if(me===null)pop(t);else $('talk').textContent='会話 ●'}
 }
 // 送った人の色で光る文字を、下から順に積む。30秒で消えるが、入力中は前の分も見える
+let lines=[],wordTurn=0,moved=false;
+const letters=t=>window.Intl?.Segmenter?[...new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(t)].map(x=>x.segment):Array.from(t);
+const tintOf=(l,i,d)=>`hsl(${hue(i/Math.max(6,l.b.length)*(COLORS[l.col][2]===360?300:180)+d,l.col).toFixed(0)},100%,72%)`;
 function shine(t,me,col){
-  const[,from,width]=COLORS[col]||COLORS[0],ul=$('sky').firstChild,li=document.createElement('li'),b=document.createElement('span');
-  b.textContent=t;b.style.backgroundImage=`linear-gradient(90deg,${[0,.17,.33,.5,.67,.83,1].map(u=>`hsl(${from+width*u*(width===360?.85:1)},100%,72%)`)})`;
+  if(!COLORS[col])col=0;
+  const[,from,width]=COLORS[col],ul=$('sky').firstChild,li=document.createElement('li'),box=document.createElement('span'),l={li,col,b:[]};
+  box.setAttribute('role','img');box.setAttribute('aria-label',t);
+  for(const ch of letters(t)){const b=document.createElement('b');b.textContent=ch;box.append(b);l.b.push(b)}
   li.style.setProperty('--glow',`hsl(${from+width*.5},100%,60%)`);if(me)li.className='me';
-  li.append(b);const was=ul.scrollHeight;ul.lastChild?.classList.add('old');ul.append(li);place();
+  li.append(box);const was=ul.scrollHeight;ul.lastChild?.classList.add('old');ul.append(li);place();
+  // 3行に入らない分は「…」にする
+  const max=l.b[0].offsetTop+l.b[0].offsetHeight*2.5;let cut=l.b.findIndex(b=>b.offsetTop>max);
+  if(cut>0){for(const b of l.b.splice(cut-1))b.remove();const b=document.createElement('b');b.textContent='…';box.append(b);l.b.push(b)}
+  l.b.forEach((b,i)=>b.style.color=tintOf(l,i,0));lines.push(l);
   if(!calm)ul.animate?.([{transform:`translateY(${ul.scrollHeight-was}px)`},{transform:'none'}],{duration:350,easing:'ease-out'});
-  while(ul.children.length>6)ul.firstChild.remove();
+  while(lines.length>6)lines.shift().li.remove();
   setTimeout(()=>li.classList.add('gone'),30000);
+}
+// 曲に合わせて1文字ずつ跳ねさせ、色を流す。端末が重くならないよう、1コマおきに新しい方から120文字まで動かす
+function words(T,dt){
+  hop*=Math.exp(-dt*5);const q=wordy();
+  if(!live&&hop<.02||!lines.length){if(moved){moved=false;for(const l of lines)for(const b of l.b)b.style.transform=''}return}
+  if(++wordTurn%2)return;
+  moved=true;let left=120;const paint=live&&wordTurn%6===0,big=q**.4,most=Math.min(26,16*big);
+  for(const l of[...lines].reverse()){
+    if(l.li.classList.contains('gone')&&!document.body.classList.contains('typing'))continue;
+    l.b.forEach((b,i)=>{
+      if(left--<=0){b.style.transform='';return}
+      const v=live&&q?shaped(raw[i%8],q):0,up=(v*9+hop*(5+4*Math.sin(i*1.3+beats)))*big;
+      if(!calm)b.style.transform=q?`translateY(${(-Math.min(most,up)).toFixed(1)}px) rotate(${(Math.sin(T*3+i*.9)*(v*9+hop*4)*big).toFixed(1)}deg) scale(${(1+Math.min(.45,(v*.12+hop*.16)*big)).toFixed(3)})`:'';
+      if(paint)b.style.color=tintOf(l,i,drift)})}
 }
 // 積む場所: 下のボタンや会話の画面、キーボードに重ならない所
 function place(){
@@ -754,7 +786,7 @@ function frame(now){
   if(wipe){k.globalCompositeOperation='destination-out';k.globalAlpha=1;k.fillStyle='rgba(0,0,0,.14)';k.fillRect(0,0,keep.width,keep.height);
     if(now>wipe){k.clearRect(0,0,keep.width,keep.height);wipe=false}}
   g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;
-  g.fillStyle='#050407';g.fillRect(0,0,c.width,c.height);live=!!track;if(track)listen(now,dt);else if(follow)live=copy(now,dt);
+  g.fillStyle='#050407';g.fillRect(0,0,c.width,c.height);live=!!track;if(track)listen(now,dt);else if(follow)live=copy(now,dt);words(now/1000,dt);
   if(!live&&!lamp)g.drawImage(keep,0,0);
   g.setTransform(D,0,0,D,0,0);g.globalCompositeOperation='lighter';
   if(lamp){glow(now);sparks=[];dots=dots.slice(-500);requestAnimationFrame(frame);return}
