@@ -84,7 +84,7 @@ export async function connect(onTrouble){
       f(stream,peerId,metadata?.type)})},
     ask(id,kind){again.send(kind,{target:id}).catch(()=>{})},
     say(t){chat.send(t).catch(()=>{})},
-    onSay(f){chat.onMessage(t=>f(t))},
+    onSay(f){chat.onMessage((t,{peerId})=>f(t,peerId))},
     speak(stream){if(voice)for(const id of told)try{net.removeStream(voice,{target:id})}catch{}
       told.clear();turn.clear();voice=stream;speakTo()},
     peers,connected:()=>true,
