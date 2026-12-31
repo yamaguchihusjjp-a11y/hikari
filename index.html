@@ -44,8 +44,18 @@ p{margin:0;font-size:16px}
 nav{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom,0px));width:min(420px,calc(100% - 32px));margin:auto;display:grid;gap:8px;transition:opacity .25s}
 #top #invite{background:#ffd9a0;color:#141118;font-weight:700}
 [hidden]{display:none!important}
-.lamp #top,.lamp #hint,.lamp #chat,.lamp #clear,.lamp #faderow,body:not(.lamp) :is(#fire,#lock,#quit,#sizerow),.setting :is(#colors,#main,#song){display:none}
+.lamp #top,.lamp #hint,.lamp #chat,.lamp #fadebtn,.lamp #fademenu,body:not(.lamp) :is(#fire,#lock,#quit,#sizerow),.setting :is(#colors,#main,#song,.menu){display:none}
 #main button,.row span button{flex:auto}
+#main .pop{flex:1 1 60px;line-height:1.15;overflow:hidden}
+.pop small{display:block;font-size:13px;font-weight:500;opacity:.75}
+.pop span{display:block;overflow:hidden;text-overflow:ellipsis}
+.pop[aria-expanded=true]{box-shadow:inset 0 0 0 2px #ffd9a0}
+nav .menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+nav .menu[hidden]{display:none}
+.menu button{background:#332d3c;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.menu button[aria-pressed=true]{background:#f5f1fa}
+#fades{display:contents}
+#stopsong{color:#ffb3cf}
 #panel{background:rgba(27,24,32,.94);border-radius:16px;padding:8px;display:grid;gap:4px;max-height:62vh;overflow-y:auto}
 .row{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;padding-left:6px}
 .row:has(output){grid-template-columns:72px minmax(0,1fr) 40px}
@@ -82,12 +92,13 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <nav id="bar">
 <p id="song" role="status"></p>
 <div role="group" aria-label="色" id="colors"></div>
-<div id="main"><button id="songbtn">曲を流す</button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="clear">全部消す</button><button id="gear" aria-expanded="false" aria-controls="panel">設定</button><button id="quit">もどる</button></div>
+<div id="songmenu" class="menu" role="group" aria-label="曲" hidden><button id="tune">内蔵の曲</button><button id="mysong" hidden></button><button id="pick">曲を選ぶ</button><button id="stopsong" hidden>止める</button></div>
+<div id="fademenu" class="menu" role="group" aria-label="消え方" hidden><span id="fades"></span><button id="clear">全部消す</button></div>
+<div id="main"><button id="songbtn" class="pop" aria-expanded="false"><small>曲</small><span></span></button><button id="fadebtn" class="pop" aria-expanded="false"><small>消え方</small><span></span></button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="gear" aria-expanded="false" aria-controls="panel">設定</button><button id="quit">もどる</button></div>
 <section id="panel" aria-label="設定" hidden>
 <div class="row"><b>光の感度</b><input id="sense" type="range" min="0" max="100" value="50" aria-label="光の感度"><output id="senseout"></output></div>
 <div class="row"><b>曲の音量</b><input id="vol" type="range" min="0" max="100" value="55" aria-label="曲の音量"><output id="volout"></output></div>
-<div class="row"><b>流す曲</b><span><button id="tune" aria-pressed="false">内蔵の曲</button><button id="pick" aria-pressed="false">曲を選ぶ</button></span><input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></div>
-<div class="row" id="faderow"><b>消え方</b><span id="fades" role="group" aria-label="消え方"></span></div>
+<input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
 <div class="row" id="sizerow"><b>大きさ</b><span><button id="cup">コップ</button><button id="pet">ボトル</button><button id="full">全面</button></span></div>
 <div class="row"><b>そのほか</b><span><button id="snd" aria-pressed="true">なぞる音</button><button id="listen" aria-pressed="true" hidden>友人の曲</button><button id="invite2" hidden>招待</button></span></div>
 <button id="done">設定をとじる</button>
@@ -95,7 +106,7 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=13;
+const VERSION=14;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -159,7 +170,8 @@ function start(){if(!demo)return;demo=false;$('hint').classList.add('off')}
 c.addEventListener('pointerdown',e=>{
   if(e.button)return;
   if(lamp){hold(e);return}
-  if(!$('panel').hidden)panel(false);
+  if(!$('panel').hidden)panel(false);else menu();
+  guideOff();
   start();try{c.setPointerCapture(e.pointerId)}catch{}
   const f=begin(e.clientX,e.clientY);fingers.set(e.pointerId,f);
   touch(f);note(f,true);busy(true)});
@@ -220,26 +232,38 @@ function compose(){
 }
 function stop(){job++;if(track){track.onended=null;try{track.stop()}catch{}track.disconnect();track=null;castStop();send();radioUpdate()}ui('')}
 let chosen={which:'tune',load:null,name:'内蔵の曲'};   // 「曲を流す」で流す曲
-function ui(on,text=''){for(const i of['tune','pick'])$(i).setAttribute('aria-pressed',i===chosen.which);
-  $('songbtn').textContent=on?'曲を止める':'曲を流す';$('songbtn').setAttribute('aria-pressed',!!on);$('song').textContent=text}
+let mine=null;    // 自分で選んだ曲。読み込み済みなのですぐ流せる
+let playing='';
+const GUIDE='光を描くと曲に合わせて動きます',guideOff=()=>{if($('song').textContent===GUIDE)$('song').textContent=''};
+function songLabel(){
+  const other=follow&&!playing;
+  $('songbtn').lastChild.textContent=other?'友人の曲':chosen.name;$('songbtn').setAttribute('aria-pressed',!!playing);
+  $('tune').setAttribute('aria-pressed',chosen.which==='tune');$('mysong').setAttribute('aria-pressed',chosen.which==='pick');
+  $('mysong').hidden=!mine;$('mysong').textContent=mine?.name||'';$('stopsong').hidden=!playing;
+}
+function ui(on,text=''){playing=on;$('song').textContent=text;songLabel()}
+// 曲・消え方のボタンを押すと、すぐ上に選ぶものが出る
+function menu(which){for(const n of['song','fade']){const on=n===which&&$(n+'menu').hidden;$(n+'menu').hidden=!on;$(n+'btn').setAttribute('aria-expanded',on)}}
+$('songbtn').onclick=()=>menu('song');$('fadebtn').onclick=()=>menu('fade');
 async function play(which,load,name){
   wake();const before=chosen;chosen={which,load,name};stop();if(!ac){$('song').textContent='この端末では音を出せません';return}
-  start();if(lamp)choose('color',0);const mine=job;ui(which,'曲を準備しています…');
+  start();if(lamp)choose('color',0);const turnNo=job;ui(which,'曲を準備しています…');
   // 動かすには光が残っている必要があるので「残す」にする
   if(FADES[set.fade][1]!==Infinity){choose('fade',2);shared.rev++;send();setTimeout(send,700)}
   try{
-    const buf=await load();if(which==='pick')chosen={which,name,load:async()=>buf};if(mine!==job)return;
+    const buf=await load();if(which==='pick')chosen=mine={which,name,load:async()=>buf};if(turnNo!==job)return;
     track=ac.createBufferSource();track.buffer=buf;track.loop=true;track.connect(ana);track.start();castStart();radioUpdate();
-    ui(which,kept.length||lamp?name:name+'　光を描くと曲に合わせて動きます');
-  }catch{chosen=before.which==='pick'&&!before.load?{which:'tune',load:null,name:'内蔵の曲'}:before;if(mine===job)ui('','この曲は読み込めませんでした。別のファイルを試してください')}
+    ui(which,kept.length||lamp?'':GUIDE);
+  }catch{chosen=before.which==='pick'&&!before.load?{which:'tune',load:null,name:'内蔵の曲'}:before;if(turnNo===job)ui('','この曲は読み込めませんでした。別のファイルを試してください')}
 }
 $('snd').onclick=()=>{set.snd=set.snd===false;draw();try{localStorage.hikari=JSON.stringify(set)}catch{}};
-$('songbtn').onclick=()=>$('songbtn').getAttribute('aria-pressed')==='true'?stop():play(chosen.which,chosen.load||compose,chosen.name);
-$('tune').onclick=()=>play('tune',compose,'内蔵の曲');
-$('pick').onclick=()=>$('file').click();
+$('tune').onclick=()=>{menu();play('tune',compose,'内蔵の曲')};
+$('mysong').onclick=()=>{menu();if(mine)play('pick',mine.load,mine.name)};
+$('stopsong').onclick=()=>{menu();stop()};
+$('pick').onclick=()=>{$('file').click();menu()};
 // ---- 設定の一覧 ----
 let panelH=0;
-function panel(on){$('panel').hidden=!on;document.body.classList.toggle('setting',on);$('gear').setAttribute('aria-expanded',on);if(on)talk(false);panelH=on?$('panel').offsetHeight:0}
+function panel(on){menu();$('panel').hidden=!on;document.body.classList.toggle('setting',on);$('gear').setAttribute('aria-expanded',on);if(on)talk(false);panelH=on?$('panel').offsetHeight:0}
 $('gear').onclick=()=>panel(true);$('done').onclick=()=>{panel(false);$('gear').focus({preventScroll:true})};
 const saveSet=()=>{try{localStorage.hikari=JSON.stringify(set)}catch{}};
 const showNum=()=>{$('senseout').textContent=$('sense').value;$('volout').textContent=$('vol').value};
@@ -247,7 +271,7 @@ $('sense').value=set.sense??50;
 $('sense').oninput=()=>{set.sense=+$('sense').value;showNum();saveSet()};
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   if(f.size>40e6){stop();$('song').textContent='ファイルが大きすぎます（40MBまで）';return}
-  play('pick',async()=>{const b=await f.arrayBuffer();return new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})},f.name)};
+  play('pick',async()=>{const b=await f.arrayBuffer();return new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})},f.name.replace(/\.[^.]{1,5}$/,'')||f.name)};
 
 // 曲を8つの高さに分けて強さを測り、低音が急に強くなった所を「鼓動」とみなす
 const bands=new Float32Array(8),raw=new Float32Array(8),peak=new Float32Array(8).fill(.2);
@@ -266,7 +290,7 @@ const loud=()=>((set.vol??55)/100)**2;
 function untap(){if(tap){try{tap.disconnect()}catch{}}tap=tapAna=tapOf=null;plain=false;quiet=0;radio.pause();radio.srcObject=null}
 function radioUpdate(){
   const mine=!!track,s=follow&&!mine?sounds.get(follow.peer):null;
-  $('listen').hidden=mine||!follow;$('listen').setAttribute('aria-pressed',tuned);
+  songLabel();$('listen').hidden=mine||!follow;$('listen').setAttribute('aria-pressed',tuned);
   if(!s||!tuned||!ac){untap();return}
   if(tapOf===s)return;
   untap();tapOf=s;radio.muted=true;radio.srcObject=s;radio.play().catch(()=>{});
@@ -505,7 +529,7 @@ const MM=6.05;   // iPhoneの画面で1mmがおよそ何pxか
 function tip(t,ms){clearTimeout(tipTimer);$('tip').textContent=t;$('tip').classList.remove('off');if(ms)tipTimer=setTimeout(()=>$('tip').classList.add('off'),ms)}
 function fit(){lamp.r=Math.min(Math.max(lamp.r,40),Math.hypot(W,H)/2+4);lamp.x=Math.min(Math.max(lamp.x,0),W);lamp.y=Math.min(Math.max(lamp.y,0),H)}
 function size(mm){lamp.r=Math.min(mm*MM,W-8)/2;lamp.x=W/2;lamp.y=Math.max(lamp.r+56,(H-124)/2+16);fit()}
-function open(){start();panel(false);lamp={x:0,y:0,r:0,locked:false};size(50);choose('color',1);document.body.classList.add('lamp');tip('指で動かす・2本指で大きさを変える')}
+function open(){start();guideOff();panel(false);lamp={x:0,y:0,r:0,locked:false};size(50);choose('color',1);document.body.classList.add('lamp');tip('指で動かす・2本指で大きさを変える')}
 function quit(){panel(false);lock(false);lamp=null;grip.clear();document.body.classList.remove('lamp');$('tip').classList.add('off');$('lamp').focus({preventScroll:true})}
 async function lock(on){
   if(on)panel(false);
@@ -644,7 +668,7 @@ function ring(x,y,r){
 $('lamp').onclick=open;$('quit').onclick=quit;$('lock').onclick=()=>lock(true);
 $('cup').onclick=()=>{size(50);panel(false)};$('pet').onclick=()=>{size(65);panel(false)};
 $('full').onclick=()=>{lamp.r=1e4;lamp.x=W/2;lamp.y=H/2;fit();panel(false)};
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.body.classList.contains('wide'))wide(false);else if(!$('panel').hidden)panel(false);else if(!$('chat').hidden)talk(false);else if(lamp)lamp.locked?lock(false):quit()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.body.classList.contains('wide'))wide(false);else if(!$('panel').hidden)panel(false);else if(!$('songmenu').hidden||!$('fademenu').hidden)menu();else if(!$('chat').hidden)talk(false);else if(lamp)lamp.locked?lock(false):quit()});
 $('fire').onclick=()=>{set.fire=!set.fire;draw();try{localStorage.hikari=JSON.stringify(set)}catch{}};
 addEventListener('resize',()=>{if(lamp)fit()});
 
@@ -682,15 +706,16 @@ function draw(){
   const b=(l,key,n)=>`<button id="${key}${n}" data-k="${key}" data-n="${n}" aria-pressed="${set[key]===n}">${l}</button>`;
   $('colors').innerHTML=COLORS.map(([n,a,w],i)=>b(`<i style="background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(u=>`hsl(${a+w*u},100%,60%)`)})"></i>${n}`,'color',i)).join('');
   $('snd').setAttribute('aria-pressed',set.snd!==false);$('fire').setAttribute('aria-pressed',!!set.fire);
+  $('fadebtn').lastChild.textContent=FADES[set.fade][0];
   $('fades').innerHTML=FADES.map(([n],i)=>b(n,'fade',i)).join('');
 }
 $('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.k&&b.id!=='clear')return;
-  if(b.id==='clear'){start();clear();shared.clear++;send();setTimeout(send,700);return}
+  if(b.id==='clear'){menu();start();clear();shared.clear++;send();setTimeout(send,700);return}
   const key=b.dataset.k,n=+b.dataset.n;
-  choose(key,n);$(b.id).focus({preventScroll:true});
+  choose(key,n);if(key==='fade'){menu();$('fadebtn').focus({preventScroll:true})}else $(b.id).focus({preventScroll:true});
   if(key==='fade'){shared.rev++;send();setTimeout(send,700)}});
 addEventListener('resize',()=>{if(!document.body.classList.contains('typing'))resize()});
-draw();resize();
+draw();resize();songLabel();
 if(calm){const f=begin(...path(0),0);for(let a=0;a<6.4;a+=.04)move(f,...path(a))}
 requestAnimationFrame(frame);
 }</script></body></html>
