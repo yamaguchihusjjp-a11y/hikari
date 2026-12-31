@@ -57,6 +57,11 @@ nav .menu[hidden]{display:none}
 nav .menu button.hot,#stopsong.hot,#clear.hot{background:#ffd9a0;color:#141118}
 #fades{display:contents}
 #stopsong{color:#ffb3cf;grid-column:2}
+#mysong:not([hidden])~#pick,#listen{grid-column:span 2}
+#snd{grid-column:1}
+.menu :is(#snd,#listen)[aria-pressed=true]{background:#332d3c;color:#5ee6ff;font-weight:500}
+.menu #pick.ask{background:#ffd9a0;color:#141118;font-weight:700}
+#inviterow:has(#invite2[hidden]){display:none}
 #panel{background:rgba(27,24,32,.94);border-radius:16px;padding:8px;display:grid;gap:4px;max-height:62vh;overflow-y:auto}
 .row{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;padding-left:6px}
 .row:has(output){grid-template-columns:72px minmax(0,1fr) 40px}
@@ -76,7 +81,7 @@ button:focus-visible{outline:3px solid #5ee6ff;outline-offset:2px}
 i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 #song{margin:0;text-align:center;font-size:14px;color:#cfc6da;min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #clear{color:#ffb3cf}
-.menu #clear.hot,.menu #stopsong.hot{color:#141118}
+#songmenu button.hot,.menu #clear.hot{background:#ffd9a0;color:#141118}
 @media(prefers-reduced-motion:reduce){header,nav{transition:none}}
 </style></head><body>
 <canvas id="c" aria-label="指でなぞると光る画面"></canvas>
@@ -94,21 +99,21 @@ i{display:block;height:6px;width:36px;border-radius:3px;margin:0 auto 3px}
 <nav id="bar">
 <p id="song" role="status"></p>
 <div role="group" aria-label="色" id="colors"></div>
-<div id="songmenu" class="menu" role="group" aria-label="曲" hidden><button id="tune">内蔵の曲</button><button id="mysong" hidden></button><button id="pick">曲を選ぶ</button><button id="stopsong" hidden>止める</button></div>
+<div id="songmenu" class="menu" role="group" aria-label="音" hidden><button id="tune">内蔵の曲</button><button id="mysong" hidden></button><button id="pick">曲を選ぶ</button><button id="listen" hidden></button><button id="snd"></button><button id="stopsong" hidden>止める</button></div>
 <div id="fademenu" class="menu" role="group" aria-label="消え方" hidden><span id="fades"></span><button id="clear">全部消す</button></div>
-<div id="main"><button id="songbtn" class="pop" aria-expanded="false"><small>曲</small><span></span></button><button id="fadebtn" class="pop" aria-expanded="false"><small>消え方</small><span></span></button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="gear" aria-expanded="false" aria-controls="panel">設定</button><button id="quit">もどる</button></div>
+<div id="main"><button id="songbtn" class="pop" aria-expanded="false"><small>音</small><span></span></button><button id="fadebtn" class="pop" aria-expanded="false"><small>消え方</small><span></span></button><button id="fire" aria-pressed="false">炎</button><button id="lock">固定</button><button id="gear" aria-expanded="false" aria-controls="panel">設定</button><button id="quit">もどる</button></div>
 <section id="panel" aria-label="設定" hidden>
 <div class="row"><b>光の感度</b><input id="sense" type="range" min="0" max="100" value="50" aria-label="光の感度"><output id="senseout"></output></div>
 <div class="row"><b>曲の音量</b><input id="vol" type="range" min="0" max="100" value="55" aria-label="曲の音量"><output id="volout"></output></div>
 <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
 <div class="row" id="sizerow"><b>大きさ</b><span><button id="cup">コップ</button><button id="pet">ボトル</button><button id="full">全面</button></span></div>
-<div class="row"><b>そのほか</b><span><button id="snd" aria-pressed="true">なぞる音</button><button id="listen" aria-pressed="true" hidden>友人の曲</button><button id="invite2" hidden>招待</button></span></div>
+<div class="row" id="inviterow"><b>招待</b><span><button id="invite2" hidden>リンクを送る</button></span></div>
 <button id="done">設定をとじる</button>
 </section>
 </nav>
 <script>{
 // 公開のたびに version.txt と一緒に増やす。古い画面が残っていたら新しい方を開き直す
-const VERSION=15;
+const VERSION=16;
 if(!window.claude&&/^http/.test(location.protocol))fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   t=t.trim();if(/^\d{1,6}$/.test(t)&&+t>VERSION&&!location.search.includes('v='+t))location.replace(location.pathname+'?v='+t+location.hash)}).catch(()=>{});
 // 少し古いiPhoneには角丸の命令がないので補う
@@ -245,7 +250,8 @@ function songLabel(){
 }
 function ui(on,text=''){playing=on;$('song').textContent=text;songLabel()}
 // 曲・消え方のボタンを押すと、すぐ上に選ぶものが出る
-function menu(which){for(const n of['song','fade']){const on=n===which&&$(n+'menu').hidden;$(n+'menu').hidden=!on;$(n+'btn').setAttribute('aria-expanded',on)}}
+const askPick=on=>{$('pick').classList.toggle('ask',on);$('pick').textContent=on?'ここをタップ':'曲を選ぶ'};
+function menu(which){askPick(false);for(const n of['song','fade']){const on=n===which&&$(n+'menu').hidden;$(n+'menu').hidden=!on;$(n+'btn').setAttribute('aria-expanded',on)}}
 // 押した瞬間に開く。そのまま滑らせて離せば1回の操作で決まり、その場で離せば開いたまま残る
 for(const n of['song','fade']){
   const b=$(n+'btn');let fresh=false,hot=null;
@@ -254,7 +260,10 @@ for(const n of['song','fade']){
   b.onpointerdown=e=>{if(e.button)return;fresh=$(n+'menu').hidden;if(fresh)menu(n);try{b.setPointerCapture(e.pointerId)}catch{}};
   b.onpointermove=e=>{if(b.hasPointerCapture?.(e.pointerId))mark(under(e))};
   b.onpointerup=e=>{const el=under(e),q=b.getBoundingClientRect(),away=e.clientY<q.top||e.clientY>q.bottom||e.clientX<q.left||e.clientX>q.right;
-    mark(null);if(el)el.click();else if(away)menu();setTimeout(()=>fresh=false,400)};
+    mark(null);
+    // ファイル選びは、iPhoneではその場を押した時しか開けない。滑らせて選んだ時は押す所を示して待つ
+    if(el?.id==='pick')askPick(true);
+    else if(el){el.click();menu()}else if(away)menu();setTimeout(()=>fresh=false,400)};
   b.onpointercancel=()=>mark(null);
   b.onclick=()=>{if(fresh){fresh=false;return}menu(n)};
 }
@@ -303,7 +312,7 @@ const loud=()=>((set.vol??55)/100)**2;
 function untap(){if(tap){try{tap.disconnect()}catch{}}tap=tapAna=tapOf=null;plain=false;quiet=0;radio.pause();radio.srcObject=null}
 function radioUpdate(){
   const mine=!!track,s=follow&&!mine?sounds.get(follow.peer):null;
-  songLabel();$('listen').hidden=mine||!follow;$('listen').setAttribute('aria-pressed',tuned);
+  songLabel();$('listen').hidden=mine||!follow;$('listen').setAttribute('aria-pressed',tuned);$('listen').textContent='友人の曲 '+(tuned?'オン':'オフ');
   if(!s||!tuned||!ac){untap();return}
   if(tapOf===s)return;
   untap();tapOf=s;radio.muted=true;radio.srcObject=s;radio.play().catch(()=>{});
@@ -718,7 +727,7 @@ function clear(){dots=[];kept=[];sparks=[];wipe=performance.now()+(calm?0:350)}
 function draw(){
   const b=(l,key,n)=>`<button id="${key}${n}" data-k="${key}" data-n="${n}" aria-pressed="${set[key]===n}">${l}</button>`;
   $('colors').innerHTML=COLORS.map(([n,a,w],i)=>b(`<i style="background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(u=>`hsl(${a+w*u},100%,60%)`)})"></i>${n}`,'color',i)).join('');
-  $('snd').setAttribute('aria-pressed',set.snd!==false);$('fire').setAttribute('aria-pressed',!!set.fire);
+  $('snd').setAttribute('aria-pressed',set.snd!==false);$('snd').textContent='なぞる音 '+(set.snd===false?'オフ':'オン');$('fire').setAttribute('aria-pressed',!!set.fire);
   $('fadebtn').lastChild.textContent=FADES[set.fade][0];
   $('fades').innerHTML=FADES.map(([n],i)=>b(n,'fade',i)).join('');
 }
